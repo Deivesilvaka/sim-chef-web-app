@@ -346,6 +346,62 @@ export const api = {
   deleteRecipes: (ids) =>
     request('/recipes', { method: 'DELETE', body: { ids }, auth: true }),
 
+  // --- Análises de eletrodomésticos e utensílios ---
+  productCategories: () => request('/product-reviews/categories'),
+  searchProducts: ({ q, category, sort, correct = true, page = 1, limit = 12 } = {}) => {
+    const params = new URLSearchParams({ page: String(page), limit: String(limit) });
+    if (q) params.set('q', q);
+    // false: "Buscar exatamente", sem o corretor de digitação.
+    if (q && correct === false) params.set('correct', 'false');
+    if (category) params.set('category', category);
+    if (sort) params.set('sort', sort);
+    return request(`/product-reviews?${params}`, { optionalAuth: true });
+  },
+  myProducts: (page = 1, limit = 12) =>
+    request(`/product-reviews/mine?page=${page}&limit=${limit}`, { auth: true }),
+  favoriteProducts: (page = 1, limit = 12) =>
+    request(`/product-reviews/favorites?page=${page}&limit=${limit}`, { auth: true }),
+  checkFavoriteProducts: (ids) =>
+    request('/product-reviews/favorites/check', { method: 'POST', body: { ids }, auth: true }),
+  getProduct: (id) => request(`/product-reviews/${encodeURIComponent(id)}`, { optionalAuth: true }),
+  createProduct: (payload) => request('/product-reviews', { method: 'POST', body: payload, auth: true }),
+  updateProduct: (id, payload) =>
+    request(`/product-reviews/${encodeURIComponent(id)}`, { method: 'PUT', body: payload, auth: true }),
+  deleteProduct: (id) => request(`/product-reviews/${encodeURIComponent(id)}`, { method: 'DELETE', auth: true }),
+  uploadProductImage: (id, file) => {
+    const form = new FormData();
+    form.append('image', file);
+    return request(`/product-reviews/${encodeURIComponent(id)}/image`, {
+      method: 'POST',
+      body: form,
+      isForm: true,
+      auth: true,
+    });
+  },
+  removeProductImage: (id) =>
+    request(`/product-reviews/${encodeURIComponent(id)}/image`, { method: 'DELETE', auth: true }),
+  productVotes: (id) => request(`/product-reviews/${encodeURIComponent(id)}/votes`, { optionalAuth: true }),
+  voteProduct: (id, value) =>
+    request(`/product-reviews/${encodeURIComponent(id)}/vote`, { method: 'PUT', body: { value }, auth: true }),
+  unvoteProduct: (id) =>
+    request(`/product-reviews/${encodeURIComponent(id)}/vote`, { method: 'DELETE', auth: true }),
+  favoriteProduct: (id) =>
+    request(`/product-reviews/${encodeURIComponent(id)}/favorite`, { method: 'PUT', auth: true }),
+  unfavoriteProduct: (id) =>
+    request(`/product-reviews/${encodeURIComponent(id)}/favorite`, { method: 'DELETE', auth: true }),
+  productAuthor: (id) => request(`/social/products/${encodeURIComponent(id)}/author`, { auth: true }),
+  productReportReasons: () => request('/moderation/products/reasons'),
+  reportProduct: (id, reason, details) =>
+    request(`/moderation/products/${encodeURIComponent(id)}/reports`, {
+      method: 'POST',
+      body: details ? { reason, details } : { reason },
+      auth: true,
+    }),
+  contestProductTakedown: (id) =>
+    request(`/moderation/products/${encodeURIComponent(id)}/contest`, { method: 'POST', auth: true }),
+  addProductToShoppingList: (id) =>
+    request(`/shopping-list/products/${encodeURIComponent(id)}`, { method: 'POST', auth: true }),
+
   // --- Plano / Premium ---
   getPlan: () => request('/plan', { auth: true }),
 

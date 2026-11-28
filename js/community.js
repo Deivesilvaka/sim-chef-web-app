@@ -338,21 +338,34 @@ export function bindUsernameField(input, { status, current = '' }) {
 
 // ---------- denúncia ----------
 
-let reasonsCache = null;
+const reasonsCache = new Map();
 
-async function loadReasons() {
-  reasonsCache ??= api.reportReasons().catch((error) => {
-    reasonsCache = null;
-    throw error;
-  });
-  return (await reasonsCache).items;
+/** Motivos de denúncia: os rótulos mudam para produto (as regras são as mesmas). */
+async function loadReasons(kind) {
+  if (!reasonsCache.has(kind)) {
+    const promise = (kind === 'product' ? api.productReportReasons() : api.reportReasons()).catch((error) => {
+      reasonsCache.delete(kind);
+      throw error;
+    });
+    reasonsCache.set(kind, promise);
+  }
+  return (await reasonsCache.get(kind)).items;
 }
 
-/** Formulário de denúncia. Resolve true se a denúncia foi enviada. */
-export async function openReportDialog(recipe) {
+const REPORT_SUBJECT = {
+  recipe: { noun: 'receita', title: 'Denunciar receita', send: (id, reason, details) => api.reportRecipe(id, reason, details) },
+  product: { noun: 'análise', title: 'Denunciar análise', send: (id, reason, details) => api.reportProduct(id, reason, details) },
+};
+
+/**
+ * Formulário de denúncia. Resolve true se a denúncia foi enviada.
+ * `kind`: 'recipe' (padrão) ou 'product' (análise de eletrodoméstico/utensílio).
+ */
+export async function openReportDialog(recipe, { kind = 'recipe' } = {}) {
+  const subject = REPORT_SUBJECT[kind] || REPORT_SUBJECT.recipe;
   let reasons;
   try {
-    reasons = (await loadReasons()).filter((reason) => reason.target !== 'VIDEO' || recipe.video);
+    reasons = (await loadReasons(kind)).filter((reason) => reason.target !== 'VIDEO' || recipe.video);
   } catch (error) {
     toast(messageFromError(error), 'error');
     return false;
@@ -364,7 +377,7 @@ export async function openReportDialog(recipe) {
     dialog.innerHTML = `
       <form method="dialog" class="dialog__body" novalidate>
         <div class="dialog__icon dialog__icon--danger">${icon('flag', { size: 22 })}</div>
-        <h2 class="dialog__title">Denunciar receita</h2>
+        <h2 class="dialog__title">${subject.title}</h2>
         <p class="dialog__text">O que tem de errado em “${escapeHtml(recipe.title)}”? O autor não fica sabendo quem denunciou.</p>
         <fieldset class="report-reasons">
           <legend class="sr-only">Motivo</legend>
@@ -380,7 +393,7 @@ export async function openReportDialog(recipe) {
         </fieldset>
         <span class="field__error" id="report-reason-error" aria-live="polite"></span>
         <p class="report-dialog__urgent" id="report-intimate-note" hidden>
-          ${icon('alert', { size: 14 })}<span>A receita sai do ar na hora, com a foto e o vídeo apagados. Use só para nudez, conteúdo íntimo ou pornográfico: denúncia falsa faz você perder esse recurso.
+          ${icon('alert', { size: 14 })}<span>A ${subject.noun} sai do ar na hora, com a foto e o vídeo apagados. Use só para nudez, conteúdo íntimo ou pornográfico: denúncia falsa faz você perder esse recurso.
           Se envolver criança ou adolescente, denuncie também à <a href="https://new.safernet.org.br/denuncie" target="_blank" rel="noopener noreferrer">SaferNet</a> ou à polícia.</span>
         </p>
         <div class="field">
@@ -410,7 +423,7 @@ export async function openReportDialog(recipe) {
       const details = dialog.querySelector('#report-details').value.trim();
       await withBusy(event.submitter || form.querySelector('button[type="submit"]'), async () => {
         try {
-          await api.reportRecipe(recipe.id, reason, details || undefined);
+          await subject.send(recipe.id, reason, details || undefined);
           sent = true;
           dialog.close();
           toast('Obrigado. Sua denúncia foi registrada.', 'success');
@@ -702,12 +715,15 @@ export function bindBell() {
 }
 
 const REMOVED_TEXT = 'foi removida porque várias pessoas denunciaram';
+/** Remoção pela 2ª denúncia de conteúdo íntimo: não foram "várias pessoas". */
+const INTIMATE_REMOVED_TEXT = 'foi removida de vez porque foi denunciada de novo como nudez, conteúdo íntimo ou pornográfico';
 
 function notificationText(item) {
   const who = item.actor
     ? `<strong>${escapeHtml(item.actor.name)}</strong> ${handleHtml(item.actor.username)}`
     : 'Alguém';
   const title = item.recipe?.title ? `“${escapeHtml(item.recipe.title)}”` : 'uma receita';
+  const productTitle = item.product?.title ? `“${escapeHtml(item.product.title)}”` : 'de produto';
   const reason = item.reasonLabel ? ` Motivo mais apontado: ${escapeHtml(item.reasonLabel.toLowerCase())}.` : '';
   switch (item.type) {
     case 'NEW_FOLLOWERS': {
@@ -735,11 +751,27 @@ function notificationText(item) {
     case 'RECIPE_UNLIMITED':
       return `Sua receita ${title} voltou para a busca e o feed depois da sua edição. Obrigado!`;
     case 'RECIPE_REMOVED':
+      if (item.reason === 'INTIMATE') {
+        return item.asCollaborator
+          ? `A receita ${title}, em que você era parceiro, ${INTIMATE_REMOVED_TEXT}.`
+          : `Sua receita ${title} ${INTIMATE_REMOVED_TEXT}.`;
+      }
       return item.asCollaborator
         ? `A receita ${title}, em que você era parceiro, ${REMOVED_TEXT}.${reason}`
         : `Sua receita ${title} ${REMOVED_TEXT}.${reason} Se acha que foi engano, publique de novo seguindo as regras dos Termos de Uso.`;
     case 'RECIPE_TAKEN_DOWN':
       return `Sua receita ${title} foi tirada do ar porque foi denunciada como nudez, conteúdo íntimo ou pornográfico. A foto e o vídeo foram apagados. Se foi engano, abra a receita e conteste: ela volta ao ar. Uma nova denúncia desse tipo remove a receita de vez.`;
+    case 'PRODUCT_LIMITED':
+      return `Sua análise ${productTitle} recebeu denúncias e saiu da busca por enquanto.${reason} Ela continua no link. Revise e edite: se estiver tudo certo, ela volta.`;
+    case 'PRODUCT_UNLIMITED':
+      return `Sua análise ${productTitle} voltou para a busca depois da sua edição. Obrigado!`;
+    case 'PRODUCT_REMOVED':
+      if (item.reason === 'INTIMATE') return `Sua análise ${productTitle} ${INTIMATE_REMOVED_TEXT}.`;
+      return `Sua análise ${productTitle} foi removida porque várias pessoas denunciaram.${reason} Se acha que foi engano, publique de novo seguindo as regras dos Termos de Uso.`;
+    case 'PRODUCT_TAKEN_DOWN':
+      return `Sua análise ${productTitle} foi tirada do ar porque foi denunciada como nudez, conteúdo íntimo ou pornográfico. A foto e o vídeo foram apagados. Se foi engano, abra a análise e conteste: ela volta ao ar. Uma nova denúncia desse tipo remove a análise de vez.`;
+    case 'PRODUCT_VIDEO_REMOVED':
+      return `O vídeo da sua análise ${productTitle} foi tirado porque várias pessoas denunciaram. A análise continua no ar.`;
     case 'VIDEO_REMOVED':
       return `O vídeo da sua receita ${title} foi tirado porque várias pessoas denunciaram. A receita continua no ar.`;
     default:
@@ -759,10 +791,16 @@ const NOTIFICATION_ICON = {
   RECIPE_REMOVED: 'flag',
   RECIPE_TAKEN_DOWN: 'flag',
   VIDEO_REMOVED: 'flag',
+  PRODUCT_LIMITED: 'alert',
+  PRODUCT_UNLIMITED: 'check',
+  PRODUCT_REMOVED: 'flag',
+  PRODUCT_TAKEN_DOWN: 'flag',
+  PRODUCT_VIDEO_REMOVED: 'flag',
 };
 
 function notificationHtml(item, relativeTime) {
   const recipeLink = item.recipe?.available && item.type !== 'RECIPE_REMOVED';
+  const productLink = item.product?.available && item.type !== 'PRODUCT_REMOVED';
   let actions = '';
   if (item.type === 'COLLAB_INVITE') {
     const status = item.invite?.status;
@@ -785,7 +823,18 @@ function notificationHtml(item, relativeTime) {
       <a class="btn btn--ghost btn--sm" href="#/social/followers">Ver seguidores</a>
     </div>`;
   }
-  const tone = ['RECIPE_LIMITED', 'RECIPE_REMOVED', 'RECIPE_TAKEN_DOWN', 'VIDEO_REMOVED'].includes(item.type) ? 'notification--warn' : '';
+  const tone = [
+    'RECIPE_LIMITED',
+    'RECIPE_REMOVED',
+    'RECIPE_TAKEN_DOWN',
+    'VIDEO_REMOVED',
+    'PRODUCT_LIMITED',
+    'PRODUCT_REMOVED',
+    'PRODUCT_TAKEN_DOWN',
+    'PRODUCT_VIDEO_REMOVED',
+  ].includes(item.type)
+    ? 'notification--warn'
+    : '';
   return `
     <li class="notification ${item.read ? '' : 'is-unread'} ${tone}" data-notification="${escapeHtml(item.id)}">
       <span class="notification__icon" aria-hidden="true">${icon(NOTIFICATION_ICON[item.type] || 'bell', { size: 18 })}</span>
@@ -794,6 +843,7 @@ function notificationHtml(item, relativeTime) {
         <p class="notification__meta">
           <time datetime="${escapeHtml(new Date(item.createdAt).toISOString())}">${escapeHtml(relativeTime(item.createdAt))}</time>
           ${recipeLink ? ` · <a href="#/recipes/${escapeHtml(item.recipe.id)}">Ver receita</a>` : ''}
+          ${productLink ? ` · <a href="#/produtos/${escapeHtml(item.product.id)}">Ver análise</a>` : ''}
           ${item.read ? '' : '<span class="sr-only">(novo)</span>'}
         </p>
         ${actions}
@@ -810,7 +860,7 @@ export async function renderNotificationsPage(container, { isStale, relativeTime
     <div class="page-header">
       <div class="page-header__text">
         <h1>Avisos</h1>
-        <p>Novos seguidores, convites de parceria e novidades sobre as suas receitas.</p>
+        <p>Novos seguidores, convites de parceria e novidades sobre as suas receitas e análises.</p>
       </div>
     </div>
     <ul class="notifications" id="notifications-list"><li class="skeleton skeleton-plan"></li></ul>

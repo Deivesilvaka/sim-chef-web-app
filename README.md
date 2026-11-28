@@ -25,6 +25,12 @@ Fica em `js/config.js`, definido no deploy. Com `API_BASE_URL` vazio:
 
 Se a API ficar em outro domínio, preencha `API_BASE_URL` e inclua o mesmo endereço em `connect-src` e `img-src` da CSP do `index.html`.
 
+## Telas
+
+- `js/app.js`: casca, rotas, receitas, perfil e lista de compras.
+- `js/community.js`: vídeo do YouTube, @username, parcerias, denúncias e avisos.
+- `js/products.js`: análises de eletrodomésticos e utensílios (`#/produtos`): lista, página e formulário.
+
 ## Código compartilhado com a API
 
 `js/ingredient-scale.js` tem uma cópia na API (`src/recipes/helpers/ingredient-scale.ts`). O teste `test/recipes/ingredient-scale.unit.spec.ts` da API compara as duas: mudou uma, mude a outra.

@@ -38,6 +38,7 @@ import {
   videoFieldHtml,
   videoSectionHtml,
 } from './community.js';
+import { renderProductDetail, renderProductForm, renderProductList } from './products.js';
 
 initTheme();
 
@@ -452,10 +453,11 @@ function renderChrome() {
   const is = (test) => (test ? 'is-active' : '');
   const onList = path === '/recipes' || path === '/';
   const onNew = path === '/recipes/new';
-  const onFavorites = path === '/profile/favorites';
-  const onProfile = (path === '/profile' || path.startsWith('/profile/')) && !onFavorites;
+  // Favoritas fica dentro do Perfil (aba própria): na barra do celular, o Perfil acende.
+  const onProfile = path === '/profile' || path.startsWith('/profile/');
   const onSocial = path === '/social' || path.startsWith('/social/');
   const onNotifications = path === '/notificacoes';
+  const onProducts = path === '/produtos' || path.startsWith('/produtos/');
 
   document.getElementById('brand-mark').innerHTML = icon('chef', { size: 20 });
   renderConsentBanner();
@@ -463,6 +465,7 @@ function renderChrome() {
 
   document.getElementById('nav').innerHTML = `
     <a class="nav__link ${is(onList)}" href="#/recipes">${icon('book', { size: 18 })}Receitas</a>
+    <a class="nav__link ${is(onProducts)}" href="#/produtos">${icon('appliance', { size: 18 })}Produtos</a>
     ${loggedIn ? `<a class="nav__link ${is(onSocial)}" href="#/social">${icon('users', { size: 18 })}Social</a>` : ''}
     ${loggedIn ? `<a class="nav__link ${is(onNew)}" href="#/recipes/new">${icon('plus', { size: 18 })}Nova receita</a>` : ''}
   `;
@@ -484,6 +487,7 @@ function renderChrome() {
           <a class="menu__item" role="menuitem" href="#/profile">${icon('user', { size: 18 })}Meu perfil</a>
           <a class="menu__item" role="menuitem" href="#/profile/recipes">${icon('book', { size: 18 })}Minhas receitas</a>
           <a class="menu__item" role="menuitem" href="#/profile/favorites">${icon('heart', { size: 18 })}Favoritas</a>
+          <a class="menu__item" role="menuitem" href="#/produtos">${icon('appliance', { size: 18 })}Eletrodomésticos e utensílios</a>
           <a class="menu__item" role="menuitem" href="#/profile/meal-prep">${icon('lunchbox', { size: 18 })}Marmitas da semana</a>
           <a class="menu__item" role="menuitem" href="#/profile/shopping">${icon('cart', { size: 18 })}Lista de compras</a>
           <a class="menu__item" role="menuitem" href="#/social">${icon('users', { size: 18 })}Social</a>
@@ -521,11 +525,12 @@ function renderChrome() {
       <a class="tabbar__item ${is(onList)}" href="#/recipes">${icon('book', { size: 22 })}Receitas</a>
       <a class="tabbar__item ${is(onSocial)}" href="#/social">${icon('users', { size: 22 })}Social</a>
       <a class="tabbar__item tabbar__item--cta ${is(onNew)}" href="#/recipes/new"><span class="tabbar__bubble">${icon('plus', { size: 22 })}</span>Nova</a>
-      <a class="tabbar__item ${is(onFavorites)}" href="#/profile/favorites">${icon('heart', { size: 22 })}Favoritas</a>
+      <a class="tabbar__item ${is(onProducts)}" href="#/produtos">${icon('appliance', { size: 22 })}Produtos</a>
       <a class="tabbar__item ${is(onProfile)}" href="#/profile">${icon('user', { size: 22 })}Perfil</a>
     `
     : `
       <a class="tabbar__item ${is(onList)}" href="#/recipes">${icon('book', { size: 22 })}Receitas</a>
+      <a class="tabbar__item ${is(onProducts)}" href="#/produtos">${icon('appliance', { size: 22 })}Produtos</a>
       <a class="tabbar__item ${is(path === '/login')}" href="#/login">${icon('user', { size: 22 })}Entrar</a>
     `;
 }
@@ -566,6 +571,31 @@ async function renderNotifications(navId) {
   await renderNotificationsPage(app, { isStale: () => isStaleNav(navId), relativeTime });
 }
 
+/** O que as telas de produtos (products.js) usam do app.js. */
+function productCtx() {
+  return {
+    app,
+    isStale: isStaleNav,
+    isLoggedIn,
+    requireAuthOrRedirect,
+    navigate,
+    router,
+    fetchPlan,
+    isPremium,
+    fetchShoppingAccess,
+    availableTrial,
+    copyText,
+    emptyStateHtml,
+    sectionHead,
+    followButtonHtml,
+    bindFollowButtons,
+    avatarContent,
+    officialMarkHtml,
+    infiniteScroll,
+    mountBackToTop,
+  };
+}
+
 async function router() {
   const navId = ++currentNavId;
 
@@ -597,6 +627,10 @@ async function router() {
     if (parts[0] === 'social' && parts[1] === 'users' && parts[2]) return await renderSocialProfile(parts[2], navId);
     if (parts[0] === 'social') return await renderSocial(navId, parts[1] || 'feed');
     if (parts[0] === 'notificacoes') return await renderNotifications(navId);
+    if (parts[0] === 'produtos' && parts.length === 1) return await renderProductList(productCtx(), navId);
+    if (parts[0] === 'produtos' && parts[1] === 'nova') return await renderProductForm(productCtx(), null, navId);
+    if (parts[0] === 'produtos' && parts[2] === 'editar') return await renderProductForm(productCtx(), parts[1], navId);
+    if (parts[0] === 'produtos' && parts.length === 2) return await renderProductDetail(productCtx(), parts[1], navId);
     if (parts[0] === 'premium' && parts[1] === 'retorno') return await renderSubscriptionReturn(navId);
     if (parts[0] === 'lista' && parts[1] === 'convite') return await renderShoppingInvite(parts[2], navId);
     if (parts[0] === 'daily-recipe' && parts[1] === 'feedback') return renderEmailFeedback(query);
@@ -1751,8 +1785,9 @@ async function renderRecipeDetail(id, navId = currentNavId) {
   fetchOwnedIds([id]).then(async (owned) => {
     if (isStaleNav(navId)) return;
     if (!owned.has(id)) {
+      // Receita da conta oficial não é denunciável (a API também recusa).
       const report = document.getElementById('report-btn');
-      if (report) report.hidden = false;
+      if (report && !recipe.official) report.hidden = false;
       return;
     }
     document.getElementById('owner-actions').hidden = false;
@@ -2328,23 +2363,19 @@ async function renderRecipeForm(id, navId = currentNavId) {
 
       <section class="section-card">
         ${sectionHead('image', 'Foto da receita', 'JPEG, PNG ou WEBP, até 5 MB.')}
-        ${isEditing ? `
-          <div class="dropzone">
-            <div class="dropzone__preview" id="image-preview">
-              ${recipe.mainImageUrl
-                ? `<img src="${escapeHtml(imageSrc(recipe))}" alt="Foto atual da receita" />`
-                : `<div class="placeholder-art">${icon('image', { size: 40 })}</div>`}
-            </div>
-            <label class="dropzone__target" id="dropzone">
-              ${icon('upload', { size: 28 })}
-              <strong>${recipe.mainImageUrl ? 'Trocar foto' : 'Enviar foto'}</strong>
-              <span>Clique para escolher ou arraste a imagem aqui</span>
-              <input id="image-input" type="file" accept="image/jpeg,image/png,image/webp" />
-            </label>
+        <div class="dropzone">
+          <div class="dropzone__preview" id="image-preview">
+            ${recipe?.mainImageUrl
+              ? `<img src="${escapeHtml(imageSrc(recipe))}" alt="Foto atual da receita" />`
+              : `<div class="placeholder-art">${icon('image', { size: 40 })}</div>`}
           </div>
-        ` : `
-          <div class="notice">${icon('info', { size: 18 })}<span>Salve a receita primeiro. Em seguida você já cai na edição para enviar a foto.</span></div>
-        `}
+          <label class="dropzone__target" id="dropzone">
+            ${icon('upload', { size: 28 })}
+            <strong>${recipe?.mainImageUrl ? 'Trocar foto' : isEditing ? 'Enviar foto' : 'Escolher foto'}</strong>
+            <span>${isEditing ? 'Clique ou arraste a imagem aqui: ela é enviada na hora' : 'Clique ou arraste a imagem aqui: ela vai junto quando você criar a receita'}</span>
+            <input id="image-input" type="file" accept="image/jpeg,image/png,image/webp" />
+          </label>
+        </div>
       </section>
 
       <section class="section-card">
@@ -2455,6 +2486,7 @@ async function renderRecipeForm(id, navId = currentNavId) {
 
   const categoryPicker = createCategoryPicker(recipe?.categories || []);
   const videoField = bindVideoField();
+  const imageUpload = bindImageUpload(isEditing ? id : null);
   document.getElementById('form-collab-btn')?.addEventListener('click', () => openCollabManager(recipe));
 
   const ingredientsEditor = createRowsEditor(document.getElementById('ingredients-list'), ingredientItems, {
@@ -2539,24 +2571,44 @@ async function renderRecipeForm(id, navId = currentNavId) {
     }
 
     await withBusy(document.getElementById('save-btn'), async () => {
+      let saved;
       try {
-        const saved = await api.upsertRecipe(payload);
-        loadCategories({ refresh: true }).catch(() => {});
-        toast(isEditing ? 'Receita atualizada!' : 'Receita criada! Agora você pode enviar uma foto.', 'success');
-        navigate(isEditing ? `/recipes/${saved.id}` : `/recipes/${saved.id}/edit`);
+        saved = await api.upsertRecipe(payload);
       } catch (error) {
         toast(messageFromError(error), 'error');
+        return;
       }
+      loadCategories({ refresh: true }).catch(() => {});
+      // Foto escolhida antes de criar: vai agora. Se falhar, a receita já está salva e a
+      // pessoa cai na edição para tentar de novo.
+      const pendingImage = imageUpload.pending();
+      if (pendingImage) {
+        try {
+          await api.uploadRecipeImage(saved.id, pendingImage);
+          imageVersions.set(saved.id, Date.now());
+        } catch (error) {
+          toast(`Receita criada, mas a foto não foi: ${messageFromError(error)} Tente de novo aqui.`, 'error');
+          navigate(`/recipes/${saved.id}/edit`);
+          return;
+        }
+      }
+      toast(isEditing ? 'Receita atualizada!' : 'Receita criada!', 'success');
+      navigate(`/recipes/${saved.id}`);
     });
   });
 
-  if (isEditing) bindImageUpload(id);
 }
 
+/**
+ * Foto da receita. Editando (`recipeId`), envia na hora. Criando (`recipeId` null), só
+ * guarda o arquivo e mostra a prévia: `pending()` devolve o que enviar depois de criar.
+ */
 function bindImageUpload(recipeId) {
   const input = document.getElementById('image-input');
   const dropzone = document.getElementById('dropzone');
   const preview = document.getElementById('image-preview');
+  let pendingFile = null;
+  let previewUrl = null;
 
   async function upload(file) {
     if (!file) return;
@@ -2570,8 +2622,15 @@ function bindImageUpload(recipeId) {
       return;
     }
 
-    const localUrl = URL.createObjectURL(file);
-    preview.innerHTML = `<img src="${escapeHtml(localUrl)}" alt="Prévia da nova foto" />`;
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    previewUrl = URL.createObjectURL(file);
+    preview.innerHTML = `<img src="${escapeHtml(previewUrl)}" alt="Prévia da nova foto" />`;
+    if (!recipeId) {
+      pendingFile = file;
+      dropzone.querySelector('strong').textContent = 'Trocar foto';
+      input.value = '';
+      return;
+    }
     dropzone.classList.add('is-over');
     dropzone.querySelector('strong').textContent = 'Enviando…';
 
@@ -2603,6 +2662,7 @@ function bindImageUpload(recipeId) {
     event.preventDefault();
     upload(event.dataTransfer.files[0]);
   });
+  return { pending: () => pendingFile };
 }
 
 // ---------- autenticação ----------
@@ -3496,7 +3556,9 @@ function infiniteScroll({ navId, list, firstPage, loadPage, renderBatch, endText
       }
       page = result.page;
       total = result.total;
-      loaded += result.items.length;
+      // Até onde a lista do servidor já foi lida (pelo número da página, não pelo que veio:
+      // depois de um forget() a mesma página volta, e os repetidos são filtrados abaixo).
+      loaded = Math.min(total, result.page * limit);
       const fresh = result.items.filter((item) => !seen.has(item.id));
       fresh.forEach((item) => seen.add(item.id));
       if (fresh.length) await appendBatch(list, fresh, renderBatch);
@@ -3530,7 +3592,9 @@ function infiniteScroll({ navId, list, firstPage, loadPage, renderBatch, endText
     forget(count = 1) {
       loaded = Math.max(0, loaded - count);
       total = Math.max(0, total - count);
-      page = Math.max(1, Math.floor(loaded / limit));
+      // Volta para a página que agora contém o próximo item: o que estava logo depois do
+      // removido subiu uma posição e, sem isso, ficava de fora.
+      page = Math.floor(loaded / limit);
     },
   };
 }
@@ -4575,7 +4639,9 @@ async function renderShoppingList(navId, plan) {
               <section class="section-card shopping-group">
                 <h3 class="shopping-group__title">${group.recipeId
                   ? `<a href="#/recipes/${escapeHtml(group.recipeId)}">${escapeHtml(group.recipeTitle)}</a>`
-                  : escapeHtml(group.recipeTitle)}</h3>
+                  : group.products
+                    ? `${icon('appliance', { size: 18 })}${escapeHtml(group.recipeTitle)}`
+                    : escapeHtml(group.recipeTitle)}</h3>
                 <ul class="shopping-items">
                   ${group.items
                     .map(
@@ -4585,6 +4651,7 @@ async function renderShoppingList(navId, plan) {
                             <input type="checkbox" data-item="${escapeHtml(item.id)}" ${item.checked ? 'checked' : ''} />
                             <span>${escapeHtml(item.description)}</span>
                           </label>
+                          ${item.productId ? `<a class="icon-btn" href="#/produtos/${escapeHtml(item.productId)}" aria-label="Ver a análise de ${escapeHtml(item.description)}" title="Ver a análise">${icon('eye', { size: 16 })}</a>` : ''}
                           <button type="button" class="icon-btn shopping-item__remove" data-remove-item="${escapeHtml(item.id)}" aria-label="Tirar ${escapeHtml(item.description)} da lista">${icon('x', { size: 16 })}</button>
                         </li>`,
                     )
