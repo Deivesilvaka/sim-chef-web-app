@@ -928,3 +928,183 @@ export async function renderProductForm(ctx, id, navId) {
     });
   });
 }
+
+// ---------- equipamentos na receita ----------
+
+/** Igual ao RECIPE_PRODUCTS_MAX da API (que confere de novo). */
+export const RECIPE_PRODUCTS_MAX = 6;
+
+/** Seção "Equipamentos que usei" da página da receita (só análises no ar, vindas da API). */
+export function recipeProductsSectionHtml(products) {
+  if (!Array.isArray(products) || !products.length) return '';
+  return `
+    <section class="detail-section recipe-gear">
+      <h2>${icon('appliance', { size: 22 })}Equipamentos que usei</h2>
+      <p class="recipe-gear__hint">O autor analisou cada um. Toque para ver a análise completa.</p>
+      <div class="gear-list">
+        ${products.map((product) => {
+          const image = imageSrc(product, { thumb: true });
+          return `
+            <a class="gear-card" href="#/produtos/${escapeHtml(product.id)}">
+              <span class="gear-card__media">
+                ${image ? `<img src="${escapeHtml(image)}" alt="" loading="lazy" />` : icon('appliance', { size: 30 })}
+              </span>
+              <span class="gear-card__body">
+                <span class="gear-card__category">${escapeHtml(product.category.label)}</span>
+                <strong class="gear-card__title">${escapeHtml(product.title)}</strong>
+                <span class="gear-card__brand">${brandLine(product)}</span>
+              </span>
+              ${scoreBadgeHtml(product.score)}
+            </a>`;
+        }).join('')}
+      </div>
+    </section>`;
+}
+
+/** Bloco do formulário da receita onde o autor escolhe as próprias análises. */
+export function recipeProductPickerHtml() {
+  return `
+    <div class="gear-picker" id="gear-picker">
+      <div class="gear-picker__selected" id="gear-selected" hidden>
+        <p class="gear-picker__label" id="gear-picker-count"></p>
+        <div class="gear-picker__grid" id="gear-selected-list"></div>
+      </div>
+      <div class="field gear-picker__search">
+        <label for="gear-search">Buscar nas suas análises</label>
+        <input id="gear-search" type="search" maxlength="80" autocomplete="off"
+          placeholder="Ex.: panificadora, Fornello, batedeira…" aria-controls="gear-results" />
+      </div>
+      <p class="gear-picker__label" id="gear-results-label">Suas análises mais recentes</p>
+      <div id="gear-results" aria-live="polite"><p class="hint">Carregando suas análises…</p></div>
+    </div>`;
+}
+
+/** Quantas análises mostrar sem busca (as mais recentes) e com busca. */
+const GEAR_RECENT = 4;
+const GEAR_SEARCH_LIMIT = 8;
+
+/**
+ * Liga o seletor: os marcados ficam sempre no topo; embaixo, as 4 análises mais recentes
+ * ou o resultado da busca. `value()` devolve os ids marcados (na ordem em que foram
+ * marcados) ou `undefined` se a pessoa não mexeu: aí a API mantém as marcações atuais.
+ */
+export function bindRecipeProductPicker(current = []) {
+  const root = document.getElementById('gear-picker');
+  const selectedBox = document.getElementById('gear-selected');
+  const selectedList = document.getElementById('gear-selected-list');
+  const results = document.getElementById('gear-results');
+  const resultsLabel = document.getElementById('gear-results-label');
+  const search = document.getElementById('gear-search');
+  const count = document.getElementById('gear-picker-count');
+
+  /** Dados de cada análise já vista (para desenhar os marcados sem buscar de novo). */
+  const known = new Map((current || []).map((product) => [product.id, product]));
+  const selected = (current || []).map((product) => product.id);
+  let touched = false;
+  let shown = [];
+  let searchId = 0;
+  let timer = null;
+
+  const optionHtml = (product, on) => {
+    const image = imageSrc(product, { thumb: true });
+    return `
+      <button type="button" class="gear-option ${on ? 'is-selected' : ''}" data-gear="${escapeHtml(product.id)}" aria-pressed="${on}">
+        <span class="gear-option__media">
+          ${image ? `<img src="${escapeHtml(image)}" alt="" loading="lazy" />` : icon('appliance', { size: 24 })}
+        </span>
+        <span class="gear-option__body">
+          <strong>${escapeHtml(product.title)}</strong>
+          <span>${brandLine(product)}</span>
+        </span>
+        ${scoreBadgeHtml(product.score)}
+        <span class="gear-option__check" aria-hidden="true">${icon('check', { size: 16 })}</span>
+      </button>`;
+  };
+
+  const renderSelected = () => {
+    const items = selected.map((id) => known.get(id)).filter(Boolean);
+    selectedBox.hidden = !items.length;
+    selectedList.innerHTML = items.map((product) => optionHtml(product, true)).join('');
+    count.textContent = `Marcados (${items.length} de ${RECIPE_PRODUCTS_MAX}) · toque para tirar`;
+  };
+
+  const renderResults = (emptyHtml) => {
+    // Os marcados já aparecem em cima: a lista de baixo mostra só os outros.
+    const others = shown.filter((product) => !selected.includes(product.id));
+    results.innerHTML = others.length
+      ? `<div class="gear-picker__grid">${others.map((product) => optionHtml(product, false)).join('')}</div>`
+      : emptyHtml;
+  };
+
+  let emptyHtml = '';
+  const refresh = () => {
+    renderSelected();
+    renderResults(emptyHtml);
+  };
+
+  root.addEventListener('click', (event) => {
+    const button = event.target.closest('[data-gear]');
+    if (!button) return;
+    const id = button.dataset.gear;
+    const index = selected.indexOf(id);
+    if (index >= 0) {
+      selected.splice(index, 1);
+    } else if (selected.length >= RECIPE_PRODUCTS_MAX) {
+      toast(`Dá para marcar até ${RECIPE_PRODUCTS_MAX} equipamentos.`, 'info');
+      return;
+    } else {
+      selected.push(id);
+    }
+    touched = true;
+    refresh();
+    // Quem estava usando o teclado continua no mesmo cartão (agora em outro lugar).
+    root.querySelector(`[data-gear="${CSS.escape(id)}"]`)?.focus();
+  });
+
+  const load = async () => {
+    const q = search.value.trim();
+    const id = ++searchId;
+    resultsLabel.textContent = q ? 'Resultado da busca' : 'Suas análises mais recentes';
+    try {
+      // Pede alguns a mais: os marcados saem da lista de baixo.
+      const limit = (q ? GEAR_SEARCH_LIMIT : GEAR_RECENT) + selected.length;
+      const result = await api.myProducts(1, Math.min(limit, 48), q);
+      if (id !== searchId) return; // chegou depois de uma busca mais nova
+      // Fora do ar não pode ser marcado (a API recusaria).
+      const usable = (result.items || []).filter((product) => !product.moderation?.takenDown);
+      usable.forEach((product) => known.set(product.id, product));
+      shown = usable.filter((product) => !selected.includes(product.id)).slice(0, q ? GEAR_SEARCH_LIMIT : GEAR_RECENT);
+      emptyHtml = q
+        ? `<p class="hint">Nenhuma análise sua com “${escapeHtml(q)}”.</p>`
+        : selected.length
+          ? ''
+          : `<div class="gear-picker__empty">
+              ${icon('appliance', { size: 28 })}
+              <p>Você ainda não escreveu nenhuma análise de equipamento.
+              Depois de salvar a receita, <a href="#/produtos/nova">escreva uma</a> e volte aqui para marcar.</p>
+            </div>`;
+      refresh();
+    } catch (error) {
+      if (id !== searchId) return;
+      results.innerHTML = `<p class="hint">Não deu para carregar suas análises agora (${escapeHtml(messageFromError(error))}). Os equipamentos já marcados continuam como estão.</p>`;
+    }
+  };
+
+  search.addEventListener('input', () => {
+    clearTimeout(timer);
+    timer = setTimeout(load, 300);
+  });
+  // Enter na busca não envia o formulário da receita.
+  search.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      clearTimeout(timer);
+      load();
+    }
+  });
+
+  renderSelected();
+  load();
+
+  return { value: () => (touched ? [...selected] : undefined) };
+}

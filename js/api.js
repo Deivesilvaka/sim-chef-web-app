@@ -357,8 +357,11 @@ export const api = {
     if (sort) params.set('sort', sort);
     return request(`/product-reviews?${params}`, { optionalAuth: true });
   },
-  myProducts: (page = 1, limit = 12) =>
-    request(`/product-reviews/mine?page=${page}&limit=${limit}`, { auth: true }),
+  myProducts: (page = 1, limit = 12, q = '') => {
+    const params = new URLSearchParams({ page, limit });
+    if (q) params.set('q', q);
+    return request(`/product-reviews/mine?${params}`, { auth: true });
+  },
   favoriteProducts: (page = 1, limit = 12) =>
     request(`/product-reviews/favorites?page=${page}&limit=${limit}`, { auth: true }),
   checkFavoriteProducts: (ids) =>
