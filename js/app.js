@@ -38,7 +38,14 @@ import {
   videoFieldHtml,
   videoSectionHtml,
 } from './community.js';
-import { renderProductDetail, renderProductForm, renderProductList } from './products.js';
+import {
+  bindRecipeProductPicker,
+  recipeProductPickerHtml,
+  recipeProductsSectionHtml,
+  renderProductDetail,
+  renderProductForm,
+  renderProductList,
+} from './products.js';
 
 initTheme();
 
@@ -83,6 +90,11 @@ const app = document.getElementById('app');
 let currentUser = null;
 let planCache; // undefined = ainda não buscou; null = sem plano/erro
 let pendingVerificationUserId = sessionStorage.getItem('pendingVerificationUserId') || null;
+
+function forgetPendingVerification() {
+  pendingVerificationUserId = null;
+  sessionStorage.removeItem('pendingVerificationUserId');
+}
 /** Conta logada aceitou uma versão antiga dos Termos (ou nenhuma registrada): pede novo aceite. */
 let termsOutdated = false;
 /**
@@ -1538,6 +1550,8 @@ async function renderRecipeDetail(id, navId = currentNavId) {
           </section>
         ` : ''}
 
+        ${recipeProductsSectionHtml(recipe.products)}
+
         ${recipe.chefTips && recipe.chefTips.length ? `
           <section class="detail-section">
             <h2>${icon('lightbulb', { size: 22 })}Dicas do chef</h2>
@@ -2383,6 +2397,11 @@ async function renderRecipeForm(id, navId = currentNavId) {
         ${videoFieldHtml(recipe)}
       </section>
 
+      <section class="section-card">
+        ${sectionHead('appliance', 'Equipamentos que usei', 'Marque análises que você escreveu (ex.: a panificadora do pão). Elas aparecem na receita como cartões, com a sua nota.')}
+        ${recipeProductPickerHtml()}
+      </section>
+
       ${isEditing ? `
         <section class="section-card">
           ${sectionHead('users', 'Parceiros', 'Cozinhou junto com alguém? Convide pelo @. A pessoa precisa aceitar para aparecer na receita.')}
@@ -2486,6 +2505,7 @@ async function renderRecipeForm(id, navId = currentNavId) {
 
   const categoryPicker = createCategoryPicker(recipe?.categories || []);
   const videoField = bindVideoField();
+  const gearPicker = bindRecipeProductPicker(recipe?.products || []);
   const imageUpload = bindImageUpload(isEditing ? id : null);
   document.getElementById('form-collab-btn')?.addEventListener('click', () => openCollabManager(recipe));
 
@@ -2531,6 +2551,8 @@ async function renderRecipeForm(id, navId = currentNavId) {
       portionReference: value('portionReference') || undefined,
       // '' tira o vídeo; a API confere no YouTube se o vídeo existe e pode ser mostrado.
       videoUrl: videoField.value(),
+      // undefined (análises não carregaram) = a API mantém as marcações atuais.
+      productIds: gearPicker.value(),
       badges: Array.from(app.querySelectorAll('.chip-picker input:checked')).map((el) => el.value).filter(Boolean),
       ingredients: ingredientsEditor.values().map((item) => ({ id: item.id, description: item.value })),
       instructions: instructionsEditor.values().map((item) => ({ id: item.id, description: item.value })),
@@ -3128,7 +3150,14 @@ function renderSignup() {
         try {
           await api.resendVerificationOtp(created.id);
           toast('Conta criada! Enviamos um código para o seu e-mail.', 'success');
-        } catch {
+        } catch (sendError) {
+          // 503: o código não saiu e a API já desfez o cadastro, liberando o e-mail.
+          if (sendError.status === 503) {
+            forgetPendingVerification();
+            setFieldError(fields.email, sendError.message);
+            fields.email.focus();
+            return;
+          }
           toast('Conta criada! Toque em "Reenviar código" para receber o código.', 'info');
         }
         navigate('/verify');
@@ -3301,6 +3330,13 @@ function renderVerify() {
         await api.resendVerificationOtp(userId);
         toast('Código reenviado.', 'success');
       } catch (error) {
+        if (error.status === 503) {
+          // O cadastro foi desfeito pela API: volta para criar a conta de novo.
+          forgetPendingVerification();
+          toast(error.message, 'error');
+          navigate('/signup');
+          return;
+        }
         toast(messageFromError(error), 'error');
       }
     });
