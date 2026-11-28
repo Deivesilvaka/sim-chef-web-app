@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <!--
+      CSP: só scripts e estilos deste site (nada inline, nada de CDN), sem plugins e sem
+      <base> injetado. A API só pode estar no mesmo endereço do site ('self', ex.: /api)
+      ou em http://localhost:3000 (desenvolvimento local). Se em produção a API ficar em
+      outro domínio, troque o localhost pelo endereço dela aqui e no js/config.js.
+      Vídeos de receita: só a miniatura (i.ytimg.com) e o player sem cookies de rastreio
+      (youtube-nocookie.com), e o player só carrega quando a pessoa toca em "assistir".
+    -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob: http://localhost:3000 https://i.ytimg.com; connect-src 'self' http://localhost:3000; frame-src https://www.youtube-nocookie.com; object-src 'none'; base-uri 'self'; form-action 'self'"
+    />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="theme-color" content="#d9480f" />
+    <title>Sim, Chef!</title>
+    <meta name="application-name" content="Sim, Chef!" />
+    <meta name="apple-mobile-web-app-title" content="Sim, Chef!" />
+    <meta name="description" content="Sim, Chef! Receitas práticas, busca pelo que você tem em casa e uma receita por dia no seu e-mail." />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23d9480f'/%3E%3Cpath d='M10 19.5V24h12v-4.5M10 19.5a4.5 4.5 0 1 1 1.9-8.6 4.5 4.5 0 0 1 8.2 0A4.5 4.5 0 1 1 22 19.5z' fill='none' stroke='white' stroke-width='2' stroke-linejoin='round'/%3E%3C/svg%3E" />
+    <link rel="stylesheet" href="css/styles.css" />
+    <script type="module" src="js/app.js"></script>
+  </head>
+  <body>
+    <a class="skip-link" href="#app">Pular para o conteúdo</a>
+
+    <header class="topbar">
+      <div class="topbar__inner">
+        <a class="brand" href="#/recipes" aria-label="Sim, Chef!, página inicial">
+          <span class="brand__mark" id="brand-mark"></span>
+          <span class="brand__name">Sim, Chef!</span>
+        </a>
+        <nav id="nav" class="nav" aria-label="Principal"></nav>
+        <div class="topbar__actions">
+          <button id="theme-toggle" class="icon-btn" type="button" aria-label="Alternar tema"></button>
+          <div id="account-slot"></div>
+        </div>
+      </div>
+    </header>
+
+    <div id="consent-slot"></div>
+
+    <main id="app" class="page" tabindex="-1"></main>
+
+    <nav id="tabbar" class="tabbar" aria-label="Navegação rápida"></nav>
+
+    <div id="toast-region" class="toast-region" aria-live="polite"></div>
+  </body>
+</html>
