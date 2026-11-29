@@ -317,6 +317,15 @@ export const api = {
     request(`/shopping-list/items/${encodeURIComponent(id)}`, { method: 'PATCH', body: { checked }, auth: true }),
   removeShoppingItem: (id) => request(`/shopping-list/items/${encodeURIComponent(id)}`, { method: 'DELETE', auth: true }),
   clearShoppingList: () => request('/shopping-list', { method: 'DELETE', auth: true }),
+  // Listas feitas à mão (seções sem receita) e edição do texto dos itens.
+  addShoppingSectionItems: (name, items) =>
+    request('/shopping-list/sections/items', { method: 'POST', body: { name, items }, auth: true }),
+  renameShoppingSection: (name, newName) =>
+    request('/shopping-list/sections', { method: 'PATCH', body: { name, newName }, auth: true }),
+  deleteShoppingSection: (name) =>
+    request('/shopping-list/sections/delete', { method: 'POST', body: { name }, auth: true }),
+  updateShoppingItemText: (id, description) =>
+    request(`/shopping-list/items/${encodeURIComponent(id)}`, { method: 'PATCH', body: { description }, auth: true }),
 
   // --- Lista compartilhada ---
   // O token do convite vai sempre no corpo (nunca na URL da API, para não parar em log).

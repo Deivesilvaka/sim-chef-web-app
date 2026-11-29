@@ -8207,3 +8207,57 @@ h1 .official-mark {
     grid-template-columns: 1fr;
   }
 }
+
+/* ---------- listas feitas à mão (seções da lista de compras) ---------- */
+
+.shopping-summary__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.shopping-group__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.shopping-group__head .shopping-group__title {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.shopping-group__actions {
+  display: flex;
+  flex: none;
+  gap: 2px;
+  margin-top: -6px;
+}
+
+.shopping-group__actions .icon-btn,
+.shopping-item__edit {
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  color: var(--muted);
+}
+
+.shopping-add {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.shopping-add input {
+  flex: 1;
+  min-width: 0;
+}
+
+.empty__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}

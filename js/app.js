@@ -15,6 +15,13 @@ import {
   promptDialog,
 } from './ui.js';
 import { attachDragReorder, nextUid } from './sortable.js';
+import {
+  bindSectionTools,
+  itemEditButtonHtml,
+  openNewSectionDialog,
+  sectionActionsHtml,
+  sectionAddFormHtml,
+} from './shopping-sections.js';
 import { icon } from './icons.js';
 import { openStepMode } from './step-mode.js';
 import { attachMealMove, openCalendarDialog, openRecipePicker } from './meal-prep-edit.js';
@@ -4610,6 +4617,7 @@ async function renderShoppingList(navId, plan) {
         <p>Na página de qualquer receita, um toque manda os ingredientes para cá. No mercado, você vai marcando o que já pegou.</p>
         <ul class="perk-list">
           <li>${icon('check', { size: 18 })}Ingredientes separados por receita</li>
+          <li>${icon('check', { size: 18 })}Listas à mão, sem receita (feira, churrasco…)</li>
           <li>${icon('check', { size: 18 })}Marque o que já comprou</li>
           <li>${icon('check', { size: 18 })}Sem itens repetidos ao adicionar a mesma receita</li>
           <li>${icon('check', { size: 18 })}Compartilhe com quem mora com você, mesmo sem Premium</li>
@@ -4655,9 +4663,13 @@ async function renderShoppingList(navId, plan) {
       content.innerHTML = emptyStateHtml({
         iconName: 'cart',
         title: isMember ? 'A lista está vazia' : 'Sua lista de compras está vazia',
-        text: 'Abra uma receita e toque em “Lista de compras” para trazer os ingredientes para cá.',
-        action: `<a class="btn btn--primary" href="#/recipes">Ver receitas</a>`,
+        text: 'Crie uma lista à mão (feira, churrasco…) ou abra uma receita e toque em “Lista de compras” para trazer os ingredientes.',
+        action: `<div class="empty__actions">
+          <button type="button" class="btn btn--primary" data-new-section>${icon('plus', { size: 16 })}Nova lista</button>
+          <a class="btn btn--ghost" href="#/recipes">Ver receitas</a>
+        </div>`,
       });
+      bindNewSection();
       return;
     }
     content.innerHTML = `
@@ -4666,18 +4678,24 @@ async function renderShoppingList(navId, plan) {
           <span><strong data-done></strong> itens comprados</span>
           <progress max="1" value="0" aria-label="Itens comprados"></progress>
         </div>
-        ${isMember ? '' : `<button type="button" id="clear-shopping-btn" class="btn btn--danger-ghost btn--sm">${icon('trash', { size: 16 })}Apagar lista</button>`}
+        <div class="shopping-summary__actions">
+          <button type="button" class="btn btn--soft btn--sm" data-new-section>${icon('plus', { size: 16 })}Nova lista</button>
+          ${isMember ? '' : `<button type="button" id="clear-shopping-btn" class="btn btn--danger-ghost btn--sm">${icon('trash', { size: 16 })}Apagar tudo</button>`}
+        </div>
       </div>
       <div class="shopping-groups">
         ${list.groups
           .map(
             (group) => `
               <section class="section-card shopping-group">
-                <h3 class="shopping-group__title">${group.recipeId
-                  ? `<a href="#/recipes/${escapeHtml(group.recipeId)}">${escapeHtml(group.recipeTitle)}</a>`
-                  : group.products
-                    ? `${icon('appliance', { size: 18 })}${escapeHtml(group.recipeTitle)}`
-                    : escapeHtml(group.recipeTitle)}</h3>
+                <div class="shopping-group__head">
+                  <h3 class="shopping-group__title">${group.recipeId
+                    ? `<a href="#/recipes/${escapeHtml(group.recipeId)}">${escapeHtml(group.recipeTitle)}</a>`
+                    : group.products
+                      ? `${icon('appliance', { size: 18 })}${escapeHtml(group.recipeTitle)}`
+                      : `${icon('cart', { size: 18 })}${escapeHtml(group.recipeTitle)}`}</h3>
+                  ${sectionActionsHtml(group)}
+                </div>
                 <ul class="shopping-items">
                   ${group.items
                     .map(
@@ -4688,17 +4706,24 @@ async function renderShoppingList(navId, plan) {
                             <span>${escapeHtml(item.description)}</span>
                           </label>
                           ${item.productId ? `<a class="icon-btn" href="#/produtos/${escapeHtml(item.productId)}" aria-label="Ver a análise de ${escapeHtml(item.description)}" title="Ver a análise">${icon('eye', { size: 16 })}</a>` : ''}
+                          ${itemEditButtonHtml(item)}
                           <button type="button" class="icon-btn shopping-item__remove" data-remove-item="${escapeHtml(item.id)}" aria-label="Tirar ${escapeHtml(item.description)} da lista">${icon('x', { size: 16 })}</button>
                         </li>`,
                     )
                     .join('')}
                 </ul>
+                ${sectionAddFormHtml(group)}
               </section>`,
           )
           .join('')}
       </div>
     `;
     updateSummary();
+    bindNewSection();
+    bindSectionTools(content, {
+      findItem: (id) => allItems().find((entry) => entry.id === id),
+      reload,
+    });
 
     content.querySelectorAll('[data-item]').forEach((input) =>
       input.addEventListener('change', async () => {
@@ -4756,6 +4781,34 @@ async function renderShoppingList(navId, plan) {
         toast(messageFromError(error), 'error');
       }
     });
+  }
+
+  /** Busca de novo na API (a lista pode ser compartilhada) e redesenha. */
+  async function reload() {
+    try {
+      const fresh = await api.getShoppingList();
+      if (isStaleNav(navId)) return;
+      list = fresh;
+      render();
+    } catch (error) {
+      toast(messageFromError(error), 'error');
+    }
+  }
+
+  function bindNewSection() {
+    content.querySelectorAll('[data-new-section]').forEach((button) =>
+      button.addEventListener('click', async () => {
+        const created = await openNewSectionDialog();
+        if (!created) return;
+        try {
+          const result = await api.addShoppingSectionItems(created.name, created.items);
+          toast(`Lista “${result.name}” criada com ${result.added} ${result.added === 1 ? 'item' : 'itens'}.`, 'success');
+          await reload();
+        } catch (error) {
+          toast(messageFromError(error), 'error');
+        }
+      }),
+    );
   }
 
   render();
