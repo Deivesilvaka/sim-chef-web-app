@@ -1,0 +1,6 @@
+# O app em si (rotas com #) não tem conteúdo para robôs; as páginas públicas de receitas e
+# análises ficam no endereço da API (SEO_BASE_URL), com o robots.txt e o sitemap de lá.
+# Quando o site for para o Firebase Hosting (firebase.json), acrescente:
+#   Sitemap: https://simchefapp.com.br/sitemap.xml
+User-agent: *
+Allow: /
