@@ -460,6 +460,8 @@ export const api = {
   socialProfile: (id) => request(`/social/users/${encodeURIComponent(id)}`, { auth: true }),
   socialUserRecipes: (id, page = 1) =>
     request(`/social/users/${encodeURIComponent(id)}/recipes?page=${page}&limit=12`, { auth: true }),
+  socialUserProducts: (id, page = 1, limit = 12) =>
+    request(`/social/users/${encodeURIComponent(id)}/products?page=${page}&limit=${limit}`, { auth: true }),
   follow: (id) => request(`/social/users/${encodeURIComponent(id)}/follow`, { method: 'PUT', auth: true }),
   unfollow: (id) => request(`/social/users/${encodeURIComponent(id)}/follow`, { method: 'DELETE', auth: true }),
   recipeAuthor: (id) => request(`/social/recipes/${encodeURIComponent(id)}/author`, { auth: true }),
