@@ -8261,3 +8261,25 @@ h1 .official-mark {
   justify-content: center;
   gap: 10px;
 }
+
+/* ---------- perfil (Social): abas Receitas | Análises ---------- */
+
+.social-profile-tabs {
+  margin: 8px 0 20px;
+}
+
+.social-profile-tabs__count {
+  min-width: 1.6em;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-size: 0.8rem;
+  font-weight: 700;
+  text-align: center;
+}
+
+.social-profile-tabs .tabs__item.is-active .social-profile-tabs__count {
+  background: var(--primary-soft, var(--surface-2));
+  color: var(--primary-text);
+}

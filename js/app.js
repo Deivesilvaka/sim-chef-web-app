@@ -49,6 +49,7 @@ import {
   bindRecipeProductPicker,
   recipeProductPickerHtml,
   recipeProductsSectionHtml,
+  renderAuthorProducts,
   renderProductDetail,
   renderProductForm,
   renderProductList,
@@ -643,7 +644,7 @@ async function router() {
     if (parts[0] === 'terms' || parts[0] === 'privacy') return await renderLegalPage(parts[0], navId);
     if (parts[0] === 'reset-password') return renderResetPassword(query);
     if (parts[0] === 'profile') return await renderProfile(navId, parts[1] || 'account', parts[2] || null);
-    if (parts[0] === 'social' && parts[1] === 'users' && parts[2]) return await renderSocialProfile(parts[2], navId);
+    if (parts[0] === 'social' && parts[1] === 'users' && parts[2]) return await renderSocialProfile(parts[2], navId, parts[3] === 'analises' ? 'products' : 'recipes');
     if (parts[0] === 'social') return await renderSocial(navId, parts[1] || 'feed');
     if (parts[0] === 'notificacoes') return await renderNotifications(navId);
     if (parts[0] === 'produtos' && parts.length === 1) return await renderProductList(productCtx(), navId);
@@ -3908,7 +3909,8 @@ async function renderSocialConnections(kind, navId) {
   });
 }
 
-async function renderSocialProfile(userId, navId) {
+async function renderSocialProfile(userId, navId, initialTab = 'recipes') {
+  let tab = initialTab;
   if (!requireAuthOrRedirect()) return;
   await ensureCurrentUser();
   if (isStaleNav(navId)) return;
@@ -3950,8 +3952,18 @@ async function renderSocialProfile(userId, navId) {
           : followButtonHtml(profile)}
       </div>
     </section>
-    <h2 class="section-title">${profile.isMe ? 'Suas receitas' : 'Receitas'}</h2>
-    <div id="social-profile-recipes">${skeletonGridHtml(3)}</div>
+    <div class="tabs product-tabs social-profile-tabs" role="tablist" aria-label="O que ver no perfil">
+      ${[
+        ['recipes', 'book', profile.isMe ? 'Suas receitas' : 'Receitas', profile.counts.recipes],
+        ['products', 'appliance', profile.isMe ? 'Suas análises' : 'Análises', profile.counts.products],
+      ]
+        .map(
+          ([key, iconName, label, count]) =>
+            `<button type="button" role="tab" class="tabs__item ${tab === key ? 'is-active' : ''}" aria-selected="${tab === key}" aria-controls="social-profile-content" data-profile-tab="${key}">${icon(iconName, { size: 17 })}${label}${typeof count === 'number' ? ` <span class="social-profile-tabs__count">${count}</span>` : ''}</button>`,
+        )
+        .join('')}
+    </div>
+    <div id="social-profile-content" role="tabpanel">${skeletonGridHtml(3)}</div>
   `;
   mountBackToTop();
   bindFollowButtons(app, (id, following, result) => {
@@ -3962,9 +3974,50 @@ async function renderSocialProfile(userId, navId) {
     }
   });
 
-  const firstPage = await api.socialUserRecipes(userId, 1);
-  if (isStaleNav(navId)) return;
-  const container = document.getElementById('social-profile-recipes');
+  // Trocar de aba redesenha só a lista; a carga anterior, se ainda estiver chegando, desiste.
+  let tabRenderId = 0;
+  const showTab = async (key) => {
+    const renderId = ++tabRenderId;
+    const stale = () => isStaleNav(navId) || renderId !== tabRenderId;
+    app.querySelectorAll('[data-profile-tab]').forEach((button) => {
+      const active = button.dataset.profileTab === key;
+      button.classList.toggle('is-active', active);
+      button.setAttribute('aria-selected', String(active));
+    });
+    // O endereço guarda a aba (voltar e compartilhar caem nela), sem recarregar a página.
+    const hash = `#/social/users/${encodeURIComponent(userId)}${key === 'products' ? '/analises' : ''}`;
+    if (location.hash !== hash) history.replaceState(history.state, '', hash);
+
+    const container = document.getElementById('social-profile-content');
+    container.innerHTML = skeletonGridHtml(3);
+    if (key === 'products') {
+      await renderAuthorProducts(productCtx(), container, { userId, isMe: profile.isMe, name: profile.name, navId, isStale: stale });
+    } else {
+      await renderProfileRecipes(container, { userId, profile, navId, stale });
+    }
+  };
+  app.querySelectorAll('[data-profile-tab]').forEach((button) =>
+    button.addEventListener('click', () => {
+      if (button.dataset.profileTab !== tab) {
+        tab = button.dataset.profileTab;
+        showTab(tab).catch(() => {});
+      }
+    }),
+  );
+  await showTab(tab);
+}
+
+/** Aba "Receitas" do perfil. */
+async function renderProfileRecipes(container, { userId, profile, navId, stale }) {
+  let firstPage;
+  try {
+    firstPage = await api.socialUserRecipes(userId, 1);
+  } catch (error) {
+    if (stale()) return;
+    container.innerHTML = emptyStateHtml({ iconName: 'alert', title: 'Não deu para carregar', text: messageFromError(error) });
+    return;
+  }
+  if (stale()) return;
   if (firstPage.items.length === 0) {
     container.innerHTML = emptyStateHtml({ iconName: 'book', title: 'Nenhuma receita publicada ainda', text: profile.isMe ? 'As receitas que você publicar aparecem aqui.' : 'Siga para ver quando sair a primeira.' });
     return;
@@ -3973,7 +4026,7 @@ async function renderSocialProfile(userId, navId) {
   container.innerHTML = '<div class="recipe-grid" id="profile-recipe-list"></div>';
   const list = document.getElementById('profile-recipe-list');
   await appendBatch(list, firstPage.items, renderBatch);
-  if (isStaleNav(navId)) return;
+  if (stale()) return;
   infiniteScroll({
     navId,
     list,

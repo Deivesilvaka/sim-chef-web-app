@@ -377,6 +377,62 @@ export async function renderProductList(ctx, navId) {
 
 }
 
+// ---------- perfil de uma pessoa ----------
+
+/**
+ * Aba "Análises" do perfil (Social): as análises da pessoa, com favoritos e rolagem
+ * infinita. Quem pode ver (perfil privado etc.) é conferido na API; aqui só desenha.
+ * `isStale()` diz quando a pessoa já saiu da página ou trocou de aba.
+ */
+export async function renderAuthorProducts(ctx, container, { userId, isMe, name, navId, isStale }) {
+  const fetchPage = (page) => api.socialUserProducts(userId, page, PAGE_SIZE);
+  let first;
+  try {
+    first = await fetchPage(1);
+  } catch (error) {
+    if (isStale()) return;
+    container.innerHTML = ctx.emptyStateHtml({ iconName: 'alert', title: 'Não deu para carregar', text: messageFromError(error) });
+    return;
+  }
+  if (isStale()) return;
+
+  if (!first.items.length) {
+    container.innerHTML = ctx.emptyStateHtml({
+      iconName: 'appliance',
+      title: 'Nenhuma análise publicada ainda',
+      text: isMe
+        ? 'Conte como é a sua air fryer, o seu liquidificador ou aquela faca que você ama.'
+        : 'Quando sair a primeira análise de equipamento, ela aparece aqui.',
+      action: isMe ? `<a class="btn btn--primary" href="#/produtos/nova">${icon('plus', { size: 18 })}Escrever uma análise</a>` : '',
+    });
+    return;
+  }
+
+  const favorites = new Set();
+  const renderBatch = async (items) => {
+    (await fetchFavoriteIds(ctx, items.map((item) => item.id))).forEach((id) => favorites.add(id));
+    return {
+      html: items.map(productCardHtml).join(''),
+      bind: (node) => bindFavorites(ctx, node, favorites),
+    };
+  };
+
+  const firstBatch = await renderBatch(first.items);
+  if (isStale()) return;
+  container.innerHTML = '<div class="recipe-grid" id="profile-product-list"></div>';
+  const grid = container.querySelector('#profile-product-list');
+  grid.innerHTML = firstBatch.html;
+  [...grid.children].forEach((node) => firstBatch.bind(node));
+  ctx.infiniteScroll({
+    navId,
+    list: grid,
+    firstPage: first,
+    loadPage: fetchPage,
+    renderBatch,
+    endText: isMe ? 'Essas são todas as suas análises.' : `Essas são todas as análises de ${name}.`,
+  });
+}
+
 // ---------- página da análise ----------
 
 function reviewTextHtml(text) {
