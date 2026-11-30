@@ -772,6 +772,29 @@ function notificationText(item) {
       return `Sua análise ${productTitle} foi tirada do ar porque foi denunciada como nudez, conteúdo íntimo ou pornográfico. A foto e o vídeo foram apagados. Se foi engano, abra a análise e conteste: ela volta ao ar. Uma nova denúncia desse tipo remove a análise de vez.`;
     case 'PRODUCT_VIDEO_REMOVED':
       return `O vídeo da sua análise ${productTitle} foi tirado porque várias pessoas denunciaram. A análise continua no ar.`;
+    case 'MODERATION_DECISION': {
+      // Decisão de uma pessoa da moderação (painel), com recado opcional.
+      const product = Boolean(item.product);
+      const what = product ? `Sua análise ${productTitle}` : item.asCollaborator ? `A receita ${title}, em que você era parceiro,` : `Sua receita ${title}`;
+      const note = item.moderation?.note ? ` Recado da moderação: “${escapeHtml(item.moderation.note)}”.` : '';
+      const contact = ' Se acha que foi engano, fale com a gente pelo contato dos Termos de Uso.';
+      switch (item.moderation?.action) {
+        case 'LIMITED':
+          return `${what} foi revisada pela moderação e saiu da busca${product ? '' : ' e do feed'}. Ela continua no link${product ? '' : ' e no seu perfil'}.${note}${contact}`;
+        case 'TAKEN_DOWN':
+          return `${what} foi revisada pela moderação e tirada do ar.${note}${contact}`;
+        case 'REMOVED':
+          return `${what} foi removida pela moderação.${note}${contact}`;
+        case 'RESTORED':
+          return `${what} foi revisada pela moderação e está de volta. Obrigado pela paciência!${note}`;
+        case 'VIDEO_REMOVED':
+          return `O vídeo da ${product ? `sua análise ${productTitle}` : `sua receita ${title}`} foi tirado pela moderação. O resto continua no ar.${note}`;
+        case 'IMAGE_REMOVED':
+          return `A foto da ${product ? `sua análise ${productTitle}` : `sua receita ${title}`} foi apagada pela moderação. O resto continua no ar.${note}`;
+        default:
+          return `${what} foi revisada pela moderação.${note}`;
+      }
+    }
     case 'VIDEO_REMOVED':
       return `O vídeo da sua receita ${title} foi tirado porque várias pessoas denunciaram. A receita continua no ar.`;
     default:
@@ -796,6 +819,7 @@ const NOTIFICATION_ICON = {
   PRODUCT_REMOVED: 'flag',
   PRODUCT_TAKEN_DOWN: 'flag',
   PRODUCT_VIDEO_REMOVED: 'flag',
+  MODERATION_DECISION: 'flag',
 };
 
 function notificationHtml(item, relativeTime) {
