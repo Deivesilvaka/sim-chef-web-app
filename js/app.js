@@ -685,17 +685,91 @@ async function router() {
   }
 }
 
-window.addEventListener('hashchange', () => {
+// ---------- posição de rolagem ao voltar ----------
+
+// A tela é montada de novo a cada navegação, então o navegador não consegue devolver a
+// posição sozinho: guardamos a rolagem de cada entrada do histórico (pela profundidade,
+// que é única entre as entradas vivas) e restauramos ao voltar/avançar.
+history.scrollRestoration = 'manual';
+const scrollMemory = new Map(); // navDepth -> { hash, y }
+let restoringScroll = false;
+let scrollSaveQueued = false;
+
+window.addEventListener(
+  'scroll',
+  () => {
+    if (restoringScroll || scrollSaveQueued) return;
+    scrollSaveQueued = true;
+    requestAnimationFrame(() => {
+      scrollSaveQueued = false;
+      if (!restoringScroll) scrollMemory.set(navDepth, { hash: location.hash, y: window.scrollY });
+    });
+  },
+  { passive: true },
+);
+
+const waitUntil = (check, timeout) =>
+  new Promise((resolve) => {
+    const end = Date.now() + timeout;
+    const tick = () => {
+      if (check()) resolve(true);
+      else if (Date.now() > end) resolve(false);
+      else setTimeout(tick, 60);
+    };
+    tick();
+  });
+
+/**
+ * Rola até `y`. Se a página ainda é curta (lista com rolagem infinita que só trouxe a
+ * primeira página), desce até o fim para a lista carregar mais e tenta de novo, até chegar
+ * ou a lista acabar. Para se a pessoa sair da tela no meio.
+ */
+async function restoreScroll(navId, y) {
+  const deadline = Date.now() + 8000;
+  while (!isStaleNav(navId) && Date.now() < deadline) {
+    const max = document.documentElement.scrollHeight - window.innerHeight;
+    if (max >= y) break;
+    window.scrollTo(0, max);
+    const height = document.documentElement.scrollHeight;
+    const grew = await waitUntil(() => isStaleNav(navId) || document.documentElement.scrollHeight > height, 2500);
+    if (!grew) break; // a lista acabou (ou deu erro): fica o mais perto possível
+  }
+  if (!isStaleNav(navId)) {
+    window.scrollTo(0, Math.min(y, document.documentElement.scrollHeight - window.innerHeight));
+  }
+}
+
+window.addEventListener('hashchange', async () => {
   const state = history.state;
+  let restoreY = null;
   if (state && typeof state.d === 'number') {
     // Voltar/avançar para uma entrada que já visitamos: retoma a profundidade dela.
     navDepth = state.d;
+    const saved = scrollMemory.get(navDepth);
+    // A lista de receitas da página inicial já restaura a posição por conta própria.
+    const home = currentPath() === '/recipes' || currentPath() === '/';
+    if (saved && saved.hash === location.hash && saved.y > 0 && !home) restoreY = saved.y;
   } else {
     // Navegação nova (clique num link ou location.hash=): marca a entrada.
     navDepth += 1;
     history.replaceState({ d: navDepth }, '');
   }
-  router();
+
+  if (restoreY === null) {
+    router();
+    return;
+  }
+  // Enquanto restaura, a rolagem não é gravada (o "voltar ao topo" do roteador e os
+  // pulos intermediários apagariam a posição guardada).
+  restoringScroll = true;
+  try {
+    const rendering = router();
+    const navId = currentNavId;
+    await rendering;
+    await restoreScroll(navId, restoreY);
+  } finally {
+    restoringScroll = false;
+  }
 });
 
 /**
