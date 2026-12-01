@@ -29,6 +29,14 @@ export function getBaseUrl() {
   return BASE_URL;
 }
 
+/** Teto para qualquer chamada: sem isto, uma rede travada deixa a requisição pendurada
+ * para sempre (o app fica "só com a logo" no carregamento). Ao estourar, vira erro de rede. */
+const REQUEST_TIMEOUT_MS = 15000;
+
+function fetchWithTimeout(url, options = {}, timeout = REQUEST_TIMEOUT_MS) {
+  return fetch(url, { ...options, signal: AbortSignal.timeout(timeout) });
+}
+
 export function getToken() {
   return localStorage.getItem(TOKEN_KEY) || null;
 }
@@ -67,7 +75,7 @@ async function doRefresh() {
   if (!refreshToken) return false;
 
   try {
-    const response = await fetch(`${getBaseUrl()}/auth/refresh`, {
+    const response = await fetchWithTimeout(`${getBaseUrl()}/auth/refresh`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ refreshToken }),
@@ -127,7 +135,7 @@ async function request(path, options = {}, retried = false) {
 
   let response;
   try {
-    response = await fetch(`${getBaseUrl()}${path}`, {
+    response = await fetchWithTimeout(`${getBaseUrl()}${path}`, {
       method,
       headers,
       body: body === undefined ? undefined : isForm ? body : JSON.stringify(body),

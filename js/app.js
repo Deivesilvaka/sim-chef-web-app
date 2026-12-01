@@ -181,6 +181,10 @@ const imageVersions = new Map();
 // Incrementado a cada navegação: uma resposta que chega depois que a pessoa já
 // mudou de página percebe que ficou velha e não sobrescreve a tela atual.
 let currentNavId = 0;
+// Profundidade da navegação dentro do app, gravada no history.state de cada entrada.
+// Serve para o botão "Voltar" do app usar o voltar nativo quando há para onde voltar,
+// em vez de empurrar uma entrada nova (o que confundia o botão voltar do celular).
+let navDepth = 0;
 const isStaleNav = (navId) => navId !== currentNavId;
 
 // ---------- helpers ----------
@@ -223,8 +227,12 @@ async function ensureCurrentUser() {
   if (currentUser || !isLoggedIn()) return currentUser;
   try {
     currentUser = await api.getProfile();
-  } catch {
-    clearSession();
+  } catch (error) {
+    // Só encerra a sessão quando ela é REALMENTE inválida (401 — já tratado em request(),
+    // que dispara auth:expired). Erro de rede (status 0), timeout ou erro do servidor (5xx)
+    // é passageiro: manter os tokens, o usuário continua logado e tenta de novo. Antes,
+    // qualquer falha aqui apagava a sessão e deslogava por um soluço de conexão.
+    if (error?.status === 401) clearSession();
   }
   return currentUser;
 }
@@ -677,7 +685,39 @@ async function router() {
   }
 }
 
-window.addEventListener('hashchange', router);
+window.addEventListener('hashchange', () => {
+  const state = history.state;
+  if (state && typeof state.d === 'number') {
+    // Voltar/avançar para uma entrada que já visitamos: retoma a profundidade dela.
+    navDepth = state.d;
+  } else {
+    // Navegação nova (clique num link ou location.hash=): marca a entrada.
+    navDepth += 1;
+    history.replaceState({ d: navDepth }, '');
+  }
+  router();
+});
+
+/**
+ * Volta uma tela. Usa o voltar nativo quando há histórico do app (assim o botão "Voltar"
+ * do app e o do celular ficam consistentes e não criam telas repetidas). Se a pessoa caiu
+ * direto aqui (link compartilhado, nova aba), navega para o destino padrão.
+ */
+function goBack(fallbackHash = '/recipes') {
+  if (navDepth > 0) history.back();
+  else navigate(fallbackHash);
+}
+
+// Um único tratador para todos os botões "Voltar" do app (a classe .back-link). O href
+// continua lá como destino padrão e para abrir em nova aba.
+document.addEventListener('click', (event) => {
+  const link = event.target.closest('a.back-link');
+  if (!link || event.defaultPrevented || event.metaKey || event.ctrlKey || event.button === 1) {
+    return;
+  }
+  event.preventDefault();
+  goBack((link.getAttribute('href') || '#/recipes').replace(/^#/, ''));
+});
 
 window.addEventListener('auth:expired', () => {
   clearSession();
@@ -6298,9 +6338,24 @@ document.getElementById('theme-toggle').addEventListener('click', () => {
   document.getElementById('theme-toggle').innerHTML = icon(currentTheme() === 'dark' ? 'sun' : 'moon');
 });
 
+// Pinta a interface na hora (a lista de receitas é pública) em vez de esperar o perfil:
+// numa rede lenta ou com o servidor "frio", antes ficava só a logo no topo até a rede
+// responder. Depois busca perfil e plano; se vierem, repinta com o estado logado (o
+// controle de navId cancela a pintura pública). Uma falha de rede aqui não desloga.
+// Define a profundidade inicial. Se a entrada já tem uma marca (recarregou no meio do app,
+// ou abriu via voltar/avançar), retoma ela; senão, é o ponto de partida (0).
+if (history.state && typeof history.state.d === 'number') {
+  navDepth = history.state.d;
+} else {
+  history.replaceState({ d: 0 }, '');
+  navDepth = 0;
+}
+router();
 ensureCurrentUser()
   .then(() => fetchPlan())
-  .finally(() => {
-    router();
+  .then(() => {
+    if (currentUser) router();
+    else renderChrome();
     refreshTermsStatus();
-  });
+  })
+  .catch(() => {});
