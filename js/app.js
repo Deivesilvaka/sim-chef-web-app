@@ -223,8 +223,12 @@ async function ensureCurrentUser() {
   if (currentUser || !isLoggedIn()) return currentUser;
   try {
     currentUser = await api.getProfile();
-  } catch {
-    clearSession();
+  } catch (error) {
+    // Só encerra a sessão quando ela é REALMENTE inválida (401 — já tratado em request(),
+    // que dispara auth:expired). Erro de rede (status 0), timeout ou erro do servidor (5xx)
+    // é passageiro: manter os tokens, o usuário continua logado e tenta de novo. Antes,
+    // qualquer falha aqui apagava a sessão e deslogava por um soluço de conexão.
+    if (error?.status === 401) clearSession();
   }
   return currentUser;
 }
