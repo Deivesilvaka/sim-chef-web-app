@@ -722,20 +722,41 @@ const waitUntil = (check, timeout) =>
 /**
  * Rola até `y`. Se a página ainda é curta (lista com rolagem infinita que só trouxe a
  * primeira página), desce até o fim para a lista carregar mais e tenta de novo, até chegar
- * ou a lista acabar. Para se a pessoa sair da tela no meio.
+ * ou a lista acabar.
+ * - Rede lenta: enquanto a lista mostra "Carregando mais…", continua esperando (no celular
+ *   cada página pode levar alguns segundos).
+ * - Para se a pessoa sair da tela ou mexer na rolagem por conta própria.
  */
 async function restoreScroll(navId, y) {
-  const deadline = Date.now() + 8000;
-  while (!isStaleNav(navId) && Date.now() < deadline) {
-    const max = document.documentElement.scrollHeight - window.innerHeight;
-    if (max >= y) break;
-    window.scrollTo(0, max);
-    const height = document.documentElement.scrollHeight;
-    const grew = await waitUntil(() => isStaleNav(navId) || document.documentElement.scrollHeight > height, 2500);
-    if (!grew) break; // a lista acabou (ou deu erro): fica o mais perto possível
-  }
-  if (!isStaleNav(navId)) {
-    window.scrollTo(0, Math.min(y, document.documentElement.scrollHeight - window.innerHeight));
+  let interrupted = false;
+  const interrupt = () => {
+    interrupted = true;
+  };
+  const userEvents = ['wheel', 'touchstart', 'keydown', 'mousedown'];
+  userEvents.forEach((name) => window.addEventListener(name, interrupt, { passive: true }));
+  const stop = () => interrupted || isStaleNav(navId);
+  const pageHeight = () => document.documentElement.scrollHeight;
+  const deadline = Date.now() + 30000;
+  try {
+    while (!stop() && Date.now() < deadline) {
+      if (pageHeight() - window.innerHeight >= y) break;
+      window.scrollTo(0, pageHeight() - window.innerHeight);
+      const height = pageHeight();
+      const waitStart = Date.now();
+      const grew = await waitUntil(
+        () =>
+          stop() ||
+          pageHeight() > height ||
+          // Sem carregamento em andamento depois de um tempo: a lista acabou ou deu erro.
+          (Date.now() - waitStart > 1500 && !app.querySelector('.infinite__loading')) ||
+          Date.now() > deadline,
+        31000,
+      );
+      if (!grew || pageHeight() <= height) break; // fica o mais perto possível
+    }
+    if (!stop()) window.scrollTo(0, Math.min(y, pageHeight() - window.innerHeight));
+  } finally {
+    userEvents.forEach((name) => window.removeEventListener(name, interrupt));
   }
 }
 
