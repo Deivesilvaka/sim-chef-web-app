@@ -662,6 +662,7 @@ async function router() {
     if (parts[0] === 'produtos' && parts.length === 2) return await renderProductDetail(productCtx(), parts[1], navId);
     if (parts[0] === 'premium' && parts[1] === 'retorno') return await renderSubscriptionReturn(navId);
     if (parts[0] === 'lista' && parts[1] === 'convite') return await renderShoppingInvite(parts[2], navId);
+    if (parts[0] === 'p' && parts.length === 2) return await renderPartnerLink(parts[1], navId);
     if (parts[0] === 'daily-recipe' && parts[1] === 'feedback') return renderEmailFeedback(query);
     if (parts[0] === 'daily-recipe' && parts[1] === 'unsubscribe') return renderEmailUnsubscribe(query);
     if (parts[0] === 'recipes' && parts[1] === 'new') return await renderRecipeForm(null, navId);
@@ -2960,6 +2961,115 @@ function renderLogin() {
   });
 }
 
+// ---------- link de parceiro ----------
+
+const PARTNER_LINK_KEY = 'simchef.partnerLink';
+const PARTNER_LINK_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+const PARTNER_CODE_PATTERN = /^[a-z0-9][a-z0-9-]{2,31}$/;
+
+/** Código do link guardado por até 7 dias (não é segredo: só diz por onde a pessoa chegou). */
+function storedPartnerLink() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(PARTNER_LINK_KEY) || 'null');
+    if (!saved || !PARTNER_CODE_PATTERN.test(saved.code || '') || Date.now() - Number(saved.savedAt) > PARTNER_LINK_TTL_MS) {
+      localStorage.removeItem(PARTNER_LINK_KEY);
+      return null;
+    }
+    return saved;
+  } catch {
+    return null;
+  }
+}
+
+function forgetPartnerLink() {
+  try {
+    localStorage.removeItem(PARTNER_LINK_KEY);
+  } catch {
+    // sem armazenamento: nada a apagar
+  }
+}
+
+function partnerSignupNoticeHtml() {
+  const partner = storedPartnerLink();
+  if (!partner || partner.state !== 'offer' || !partner.premiumDays) return '';
+  return `<div class="notice partner-notice">${icon('star', { size: 18 })}<span>Você veio por um convite: confirme o seu e-mail e ganhe <strong>${Number(partner.premiumDays)} dias de Premium</strong>, enquanto durar a promoção.</span></div>`;
+}
+
+async function renderPartnerLink(rawCode, navId) {
+  const code = String(rawCode || '').toLowerCase();
+  // Quem já tem conta não participa: segue para o app sem mensagem.
+  if (!PARTNER_CODE_PATTERN.test(code) || isLoggedIn()) {
+    location.replace('#/recipes');
+    return;
+  }
+
+  app.innerHTML = '<div class="skeleton skeleton-plan"></div>';
+  let view;
+  try {
+    view = await api.getPartnerLink(code);
+  } catch {
+    view = { state: 'none' };
+  }
+  if (isStaleNav(navId)) return;
+
+  try {
+    localStorage.setItem(
+      PARTNER_LINK_KEY,
+      JSON.stringify({ code, state: view.state, premiumDays: view.premiumDays || 0, savedAt: Date.now() }),
+    );
+  } catch {
+    // sem armazenamento: a conta é criada sem o link
+  }
+
+  if (view.state === 'offer') {
+    const days = Number(view.premiumDays);
+    app.innerHTML = `
+      <section class="invite-card section-card partner-card">
+        <span class="invite-card__icon">${icon('star', { size: 30 })}</span>
+        <h1>Você ganhou ${days} dias de Premium</h1>
+        <p>Crie a sua conta e, quando confirmar o e-mail, o Premium já começa: marmitas da semana, lista de compras, a receita do dia no seu e-mail e mais. Sem cartão.</p>
+        <p class="muted">Vale para contas novas, enquanto durar a promoção. Os ${days} dias ficam no lugar do teste grátis de ${TRIAL_DAYS} dias.</p>
+        <div class="invite-card__actions">
+          <a class="btn btn--primary" href="#/signup">${icon('check', { size: 18 })}Criar minha conta</a>
+          <a class="btn btn--ghost" href="#/recipes">Ver receitas primeiro</a>
+        </div>
+      </section>`;
+    return;
+  }
+
+  if (view.state === 'expired') {
+    app.innerHTML = `
+      <section class="invite-card section-card partner-card">
+        <span class="invite-card__icon">${icon('alert', { size: 30 })}</span>
+        <h1>Este link expirou</h1>
+        <p>A promoção deste link já acabou. Mas você ainda pode criar a sua conta e testar o Premium grátis por ${TRIAL_DAYS} dias.</p>
+        <div class="invite-card__actions">
+          <a class="btn btn--primary" href="#/signup">Criar minha conta</a>
+          <a class="btn btn--ghost" href="#/recipes">Ver receitas</a>
+        </div>
+      </section>`;
+    return;
+  }
+
+  // Sem oferta (sem vagas, sem Premium, desligado ou desconhecido): sem mensagem.
+  location.replace('#/recipes');
+}
+
+function renderPartnerPremiumWelcome({ days, until }) {
+  authShell({
+    title: 'E-mail confirmado!',
+    subtitle: 'A sua conta está pronta.',
+    art: {
+      title: 'Presente liberado.',
+      text: 'Aproveite o Premium para planejar a semana sem esforço.',
+    },
+    body: `
+      <div class="notice partner-notice">${icon('star', { size: 18 })}<span>Você ganhou <strong>${Number(days)} dias de Premium</strong> pelo link de parceiro. Vale até ${escapeHtml(formatDate(until))}.</span></div>
+      <a class="btn btn--primary btn--block" href="#/login">Entrar</a>
+    `,
+  });
+}
+
 // ---------- cadastro ----------
 
 // Mesmas regras da API (CreateUserDto): conferidas aqui só para avisar na hora.
@@ -3070,6 +3180,7 @@ function renderSignup() {
       ],
     },
     body: `
+      ${partnerSignupNoticeHtml()}
       <form id="signup-form" class="form" novalidate>
         <div class="field">
           <label for="name">Nome</label>
@@ -3339,6 +3450,9 @@ function renderSignup() {
       isTermsAccepted: true,
       termsVersion: consent.version,
     };
+    // Veio por um link de parceiro? A API decide se dá algo (só contas novas, com vaga).
+    const partner = storedPartnerLink();
+    if (partner) payload.partnerCode = partner.code;
 
     await withBusy(submitter, async () => {
       try {
@@ -3505,9 +3619,15 @@ function renderVerify() {
       try {
         const result = await api.verifyEmail(userId, otp);
         if (result.status === 'sucess') {
-          toast('E-mail confirmado! Agora é só entrar.', 'success');
           sessionStorage.removeItem('pendingVerificationUserId');
           pendingVerificationUserId = null;
+          // A conta já existe: o código do parceiro não serve mais para nada.
+          forgetPartnerLink();
+          if (result.partnerPremium) {
+            renderPartnerPremiumWelcome(result.partnerPremium);
+            return;
+          }
+          toast('E-mail confirmado! Agora é só entrar.', 'success');
           navigate('/login');
         } else {
           toast('Código inválido.', 'error');
