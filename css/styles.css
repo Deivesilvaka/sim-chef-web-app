@@ -6753,6 +6753,20 @@ h1 .official-mark {
   margin: 16px 0 8px;
 }
 
+/* ---------- link de parceiro ---------- */
+
+.partner-card p.muted {
+  font-size: 0.88rem;
+}
+
+.auth__form .partner-notice {
+  margin-bottom: 16px;
+}
+
+.partner-notice strong {
+  color: var(--text);
+}
+
 /* ---------- metas e resumo nutricional (marmitas) ---------- */
 
 @media (min-width: 1000px) {

@@ -190,6 +190,8 @@ export const api = {
       // sem efeito: o token local é apagado de qualquer forma
     }
   },
+  // Pública: o que o link de parceiro oferece agora (offer | expired | none).
+  getPartnerLink: (code) => request(`/partner-links/${encodeURIComponent(code)}`),
   verifyEmail: (userId, otp) =>
     request(`/auth/verify/${encodeURIComponent(otp)}/userId/${userId}`, {
       method: 'POST',
