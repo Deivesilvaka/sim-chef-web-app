@@ -8283,3 +8283,53 @@ h1 .official-mark {
   background: var(--primary-soft, var(--surface-2));
   color: var(--primary-text);
 }
+
+/* ---------- armazém (perfil) ---------- */
+
+.pantry__form {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.pantry__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 20px;
+}
+
+.pantry__count {
+  color: var(--text-2);
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.pantry__list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pantry__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 20px;
+}
+
+/* O botão do armazém na home mostra o ícone sempre (as alimentações só quando marcadas). */
+.diet-filter__chip--pantry .icon {
+  display: inline;
+}
+
+.pantry__hint {
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 0.85rem;
+}

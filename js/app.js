@@ -151,7 +151,8 @@ function newDiscoverySeed() {
 }
 
 // correct: false = "Buscar exatamente" o texto digitado, sem o corretor de digitação.
-const lastSearch = { q: '', ingredients: [], diets: [], categories: [], page: 1, limit: 12, seed: newDiscoverySeed(), personalize: true, correct: true };
+// pantry: soma o armazém da pessoa aos ingredientes (só com login).
+const lastSearch = { q: '', ingredients: [], diets: [], categories: [], pantry: false, page: 1, limit: 12, seed: newDiscoverySeed(), personalize: true, correct: true };
 
 /**
  * Rolagem infinita da home: quantas receitas já estavam na tela e onde a pessoa parou.
@@ -162,10 +163,10 @@ const HOME_PAGE_SIZE = 12;
 const HOME_RESTORE_MAX = 96;
 const homeScroll = { key: null, loaded: 0, scrollY: 0 };
 const homeSearchKey = () =>
-  JSON.stringify([lastSearch.q, lastSearch.ingredients, lastSearch.diets, lastSearch.categories, lastSearch.seed, lastSearch.personalize, lastSearch.correct, isLoggedIn()]);
+  JSON.stringify([lastSearch.q, lastSearch.ingredients, lastSearch.diets, lastSearch.categories, lastSearch.pantry, lastSearch.seed, lastSearch.personalize, lastSearch.correct, isLoggedIn()]);
 /** O que a pessoa pediu na busca (sem a semente): quando muda, a home embaralha de novo. */
 const homeCriteriaKey = () =>
-  JSON.stringify([lastSearch.q, lastSearch.ingredients, lastSearch.diets, lastSearch.categories, lastSearch.personalize, lastSearch.correct, isLoggedIn()]);
+  JSON.stringify([lastSearch.q, lastSearch.ingredients, lastSearch.diets, lastSearch.categories, lastSearch.pantry, lastSearch.personalize, lastSearch.correct, isLoggedIn()]);
 let lastHomeCriteria = null;
 
 // Mesmas regras da API (SearchRecipesDto): conferidas aqui só para avisar na hora.
@@ -885,18 +886,39 @@ function recipeCardHtml(recipe, owned, { showOwnBadge = true } = {}) {
   `;
 }
 
-/** "2 de 3 ingredientes · falta cebola": só aparece quando a busca é por ingredientes. */
+/**
+ * "2 de 3 ingredientes · falta cebola": só aparece quando a busca é por ingredientes.
+ * Com o armazém: "Usa 3 do que você tem" (sem listar o que falta do armazém, que costuma
+ * ter muito mais coisa do que uma receita usa).
+ */
 function ingredientMatchHtml(recipe) {
-  if (!Array.isArray(recipe.matchedIngredients) || lastSearch.ingredients.length === 0) return '';
+  if (!Array.isArray(recipe.matchedIngredients)) return '';
+  if (lastSearch.ingredients.length === 0 && !lastSearch.pantry) return '';
   const matched = recipe.matchedIngredients;
   const missing = lastSearch.ingredients.filter((term) => !matched.includes(term));
+  const missingHtml = missing.length ? `<span class="match-info__missing">· falta ${missing.map(escapeHtml).join(', ')}</span>` : '';
+
+  if (lastSearch.pantry) {
+    const shown = matched.slice(0, 4);
+    const more = matched.length - shown.length;
+    return `
+      <div class="match-info">
+        <span class="match-info__count">${icon('pantry', { size: 14 })}Usa ${matched.length} do que você tem</span>
+        <span class="match-info__terms">
+          ${shown.map((term) => `<span class="match-info__have">${escapeHtml(term)}</span>`).join(', ')}${more > 0 ? ` e mais ${more}` : ''}
+          ${missingHtml}
+        </span>
+      </div>
+    `;
+  }
+
   const all = missing.length === 0;
   return `
     <div class="match-info ${all ? 'match-info--all' : ''}">
       <span class="match-info__count">${icon(all ? 'check' : 'list', { size: 14 })}${matched.length} de ${lastSearch.ingredients.length}</span>
       <span class="match-info__terms">
         ${matched.map((term) => `<span class="match-info__have">${escapeHtml(term)}</span>`).join(', ')}
-        ${missing.length ? `<span class="match-info__missing">· falta ${missing.map(escapeHtml).join(', ')}</span>` : ''}
+        ${missingHtml}
       </span>
     </div>
   `;
@@ -961,7 +983,7 @@ function correctionsHtml(result) {
 
 /** Explica a ordem da vitrine (e deixa embaralhar de novo). Busca por ingredientes ou texto tem ordem própria. */
 function discoveryBarHtml(result) {
-  if (lastSearch.ingredients.length || lastSearch.q || result.total < 2) return '';
+  if (lastSearch.ingredients.length || lastSearch.q || (lastSearch.pantry && result.pantry?.items) || result.total < 2) return '';
   const taste = result.personalization?.taste;
   const canUseProfile = isLoggedIn() && !lastSearch.personalize;
   return `
@@ -979,6 +1001,16 @@ function discoveryBarHtml(result) {
   `;
 }
 
+/** Armazém ligado mas vazio: a busca segue normal, e o aviso leva até o armazém. */
+function pantryNoticeHtml(result) {
+  if (!lastSearch.pantry || !result.pantry || result.pantry.items > 0) return '';
+  return `
+    <div class="search-correction" role="status">
+      ${icon('pantry', { size: 16 })}
+      <p>Seu armazém está vazio. <a href="#/profile/armazem">Adicione o que você tem em casa</a> para ver as receitas que usam esses itens.</p>
+    </div>`;
+}
+
 // ---------- top 10 da semana (público) ----------
 
 const WEEKLY_TOP_CACHE_MS = 5 * 60 * 1000;
@@ -994,7 +1026,7 @@ async function fetchWeeklyTop() {
 
 /** Só aparece na home "limpa": com busca ou filtro, a pessoa quer outra coisa. */
 const hasHomeCriteria = () =>
-  Boolean(lastSearch.q || lastSearch.ingredients.length || lastSearch.diets.length || lastSearch.categories.length);
+  Boolean(lastSearch.q || lastSearch.ingredients.length || lastSearch.pantry || lastSearch.diets.length || lastSearch.categories.length);
 
 function weeklyTopHtml(data) {
   return `
@@ -1042,6 +1074,8 @@ async function loadWeeklyTop(navId) {
 
 async function renderRecipeList(navId = currentNavId) {
   const loggedIn = isLoggedIn();
+  // O armazém é da conta: sem login, a busca não usa.
+  if (!loggedIn) lastSearch.pantry = false;
   const greeting = currentUser?.name ? `Olá, ${escapeHtml(firstName(currentUser.name))}!` : 'Bem-vindo à cozinha';
 
   app.innerHTML = `
@@ -1065,6 +1099,7 @@ async function renderRecipeList(navId = currentNavId) {
       </form>
       <div class="diet-filter" role="group" aria-label="Filtros">
         <button type="button" id="category-filter-btn" class="filter-button" aria-haspopup="dialog">${icon('sliders', { size: 16 })}<span>Categorias</span><span class="filter-button__count" hidden></span></button>
+        ${loggedIn ? `<button type="button" id="pantry-filter-btn" class="diet-filter__chip diet-filter__chip--pantry" aria-pressed="${lastSearch.pantry}" title="Receitas que usam o que está no seu armazém">${icon('pantry', { size: 14 })}Meu armazém</button>` : ''}
         ${DIETS.map(
           (diet) => `<button type="button" class="diet-filter__chip" data-diet="${diet.key}" aria-pressed="${lastSearch.diets.includes(diet.key)}" title="${escapeHtml(diet.hint)}">${icon('check', { size: 14 })}${diet.plural}</button>`,
         ).join('')}
@@ -1197,6 +1232,17 @@ async function renderRecipeList(navId = currentNavId) {
     loadResults(currentNavId);
   });
 
+  // Armazém: liga e desliga na hora, como a alimentação.
+  function syncPantryChip() {
+    document.getElementById('pantry-filter-btn')?.setAttribute('aria-pressed', String(lastSearch.pantry));
+  }
+  document.getElementById('pantry-filter-btn')?.addEventListener('click', () => {
+    lastSearch.pantry = !lastSearch.pantry;
+    syncPantryChip();
+    lastSearch.page = 1;
+    loadResults(currentNavId);
+  });
+
   // Alimentação filtra na hora (não precisa apertar Buscar).
   document.querySelectorAll('[data-diet]').forEach((chip) =>
     chip.addEventListener('click', () => {
@@ -1275,6 +1321,10 @@ async function renderRecipeList(navId = currentNavId) {
         key: 'profile-diets',
         label: `Suas preferências: ${DIETS.filter((diet) => profileDiets.includes(diet.key)).map((diet) => diet.label).join(', ')}`,
       },
+      lastSearch.pantry && {
+        key: 'pantry',
+        label: result.pantry?.items ? `Meu armazém (${countText(result.pantry.items, 'item', 'itens')})` : 'Meu armazém',
+      },
       ...lastSearch.ingredients.map((term, index) => ({ key: `ingredient:${index}`, label: term })),
       ...lastSearch.diets.map((key) => ({ key: `diet:${key}`, label: DIETS.find((diet) => diet.key === key)?.plural || key })),
       ...lastSearch.categories.map((key) => ({ key: `category:${key}`, label: categoryList.find((item) => item.key === key)?.label || key })),
@@ -1296,6 +1346,7 @@ async function renderRecipeList(navId = currentNavId) {
       </div>
       ${discoveryBarHtml(result)}
       ${correctionsHtml(result)}
+      ${pantryNoticeHtml(result)}
     `;
 
     if (result.items.length === 0) {
@@ -1303,7 +1354,7 @@ async function renderRecipeList(navId = currentNavId) {
         iconName: filters.length ? 'search' : 'chef',
         title: filters.length ? 'Nada encontrado' : 'Nenhuma receita ainda',
         text: filters.length
-          ? lastSearch.ingredients.length
+          ? lastSearch.ingredients.length || (lastSearch.pantry && result.pantry?.items)
             ? 'Nenhuma receita usa esses ingredientes. Tente outros ou remova algum.'
             : lastSearch.diets.length || lastSearch.categories.length
               ? 'Nenhuma receita com essa combinação de filtros. Tente outra ou limpe os filtros.'
@@ -1326,6 +1377,9 @@ async function renderRecipeList(navId = currentNavId) {
           lastSearch.q = '';
           lastSearch.correct = true;
           document.getElementById('search-q').value = '';
+        } else if (key === 'pantry') {
+          lastSearch.pantry = false;
+          syncPantryChip();
         } else if (key === 'profile-diets') {
           // Só nesta visita: o perfil continua salvo.
           lastSearch.personalize = false;
@@ -1364,11 +1418,13 @@ async function renderRecipeList(navId = currentNavId) {
       lastSearch.q = '';
       lastSearch.correct = true;
       lastSearch.ingredients = [];
+      lastSearch.pantry = false;
       lastSearch.diets = [];
       lastSearch.categories = [];
       lastSearch.page = 1;
       document.getElementById('search-q').value = '';
       renderTags();
+      syncPantryChip();
       syncDietChips();
       syncCategoryChips();
       loadResults(currentNavId);
@@ -4268,6 +4324,7 @@ const PROFILE_TABS = [
   { key: 'account', label: 'Conta', iconName: 'user', href: '#/profile' },
   { key: 'recipes', label: 'Minhas receitas', shortLabel: 'Receitas', iconName: 'book', href: '#/profile/recipes' },
   { key: 'favorites', label: 'Favoritas', iconName: 'heart', href: '#/profile/favorites' },
+  { key: 'armazem', label: 'Armazém', iconName: 'pantry', href: '#/profile/armazem' },
   { key: 'meal-prep', label: 'Marmitas', iconName: 'lunchbox', href: '#/profile/meal-prep' },
   { key: 'shopping', label: 'Lista de compras', shortLabel: 'Compras', iconName: 'cart', href: '#/profile/shopping' },
 ];
@@ -5041,6 +5098,10 @@ async function renderProfile(navId = currentNavId, tab = 'account', sub = null) 
     await renderFavorites(navId, sub);
     return;
   }
+  if (tab === 'armazem') {
+    await renderPantry(navId);
+    return;
+  }
   if (tab !== 'account') {
     await renderProfileCollection(tab, navId);
     return;
@@ -5213,7 +5274,7 @@ const MEALS = [
 ];
 const MEAL_PREP_TIME_OPTIONS = [60, 90, 120, 180, 240, 300, 360];
 const WEEKDAYS = ['Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado', 'Domingo'];
-const HOUSEHOLD_DEFAULTS = { adults: 2, children: 0, weeklyMinutes: 180, meals: ['ALMOCO'], days: 7 };
+const HOUSEHOLD_DEFAULTS = { adults: 2, children: 0, weeklyMinutes: 180, meals: ['ALMOCO'], days: 7, usePantry: false };
 // Mesmas regras da API (UpdateHouseholdDto); conferidas aqui só para avisar na hora.
 const HOUSEHOLD_LIMITS = { adults: [1, 10], children: [0, 10], people: 12 };
 
@@ -5280,6 +5341,13 @@ function householdFormHtml(household) {
           ${radio('hh-days', 7, 'Semana inteira', household.days === 7)}
         </div>
       </fieldset>
+      <label class="switch">
+        <span class="switch__text">
+          <strong>Usar o meu armazém</strong>
+          <span>Dá preferência às receitas que usam o que você já tem em casa. Não é obrigatório usar tudo. <a href="#/profile/armazem">Ver meu armazém</a></span>
+        </span>
+        <input type="checkbox" id="hh-pantry" ${household.usePantry ? 'checked' : ''} />
+      </label>
       <button type="submit" class="btn btn--primary">${icon('sparkles', { size: 18 })}Salvar e montar o plano</button>
     </form>
   `;
@@ -5292,6 +5360,7 @@ function readHouseholdForm(form) {
     weeklyMinutes: Number(form.querySelector('input[name="hh-time"]:checked')?.value),
     meals: Array.from(form.querySelectorAll('input[name="hh-meals"]:checked')).map((el) => el.value),
     days: Number(form.querySelector('input[name="hh-days"]:checked')?.value),
+    usePantry: Boolean(form.querySelector('#hh-pantry')?.checked),
   };
 }
 
@@ -5632,6 +5701,143 @@ function downloadBlob(blob, filename) {
 const mealPrepChecks = new Map();
 /** Desliga os eventos do mover marmitas da grade anterior (ao redesenhar ou trocar de tela). */
 let detachMealMove = null;
+
+// ---------- armazém (gratuito) ----------
+
+// Mesmas regras da API (AddPantryItemsDto / PANTRY_MAX_ITEMS): conferidas aqui só para avisar na hora.
+const PANTRY_ADD_MAX = 20;
+
+/**
+ * Armazém: o que a pessoa tem em casa. Serve para buscar receitas na home ("Usar meu
+ * armazém") e, no Premium, para as marmitas darem preferência ao que já tem.
+ */
+async function renderPantry(navId) {
+  const container = document.getElementById('profile-tab-content');
+  container.innerHTML = '<div class="skeleton skeleton-plan"></div>';
+  let data;
+  try {
+    data = await api.getPantry();
+  } catch (error) {
+    if (isStaleNav(navId)) return;
+    container.innerHTML = emptyStateHtml({ iconName: 'alert', title: 'Não deu para carregar o armazém', text: messageFromError(error) });
+    return;
+  }
+  if (isStaleNav(navId)) return;
+
+  container.innerHTML = `
+    <section class="section-card pantry">
+      ${sectionHead('pantry', 'Seu armazém', 'O que você tem na geladeira e no armário. Use para achar receitas e montar marmitas com o que já está em casa.')}
+      <form id="pantry-form" class="pantry__form" novalidate>
+        <div class="search__field">
+          ${icon('plus', { size: 18 })}
+          <input id="pantry-input" type="text" autocomplete="off" maxlength="300" placeholder="Ex.: arroz, feijão, ovo" aria-label="Itens para adicionar ao armazém, separados por vírgula" />
+        </div>
+        <button type="submit" class="btn btn--primary">Adicionar</button>
+      </form>
+      <p class="pantry__hint">Separe por vírgula para adicionar vários de uma vez.</p>
+      <div id="pantry-body" aria-live="polite"></div>
+    </section>
+  `;
+
+  const body = document.getElementById('pantry-body');
+  const input = document.getElementById('pantry-input');
+
+  function draw() {
+    const { items, max } = data;
+    body.innerHTML = items.length
+      ? `
+        <div class="pantry__head">
+          <span class="pantry__count">${items.length} de ${max} itens</span>
+          <button type="button" id="pantry-clear" class="btn btn--ghost btn--sm">${icon('trash', { size: 16 })}Esvaziar</button>
+        </div>
+        <ul class="pantry__list">
+          ${items
+            .map(
+              (item) => `
+                <li class="tag">${escapeHtml(item.name)}<button type="button" class="tag__remove" data-pantry-remove="${escapeHtml(item.id)}" aria-label="Tirar ${escapeHtml(item.name)} do armazém">${icon('x', { size: 12 })}</button></li>`,
+            )
+            .join('')}
+        </ul>
+        <div class="pantry__actions">
+          <button type="button" id="pantry-search" class="btn btn--soft">${icon('search', { size: 18 })}Buscar receitas com o que tenho</button>
+          <a class="btn btn--ghost" href="#/profile/meal-prep">${icon('lunchbox', { size: 18 })}Usar nas marmitas</a>
+        </div>
+        <p class="pantry__hint">As receitas não precisam usar tudo: aparecem primeiro as que usam mais do que você tem.</p>`
+      : emptyStateHtml({ iconName: 'pantry', title: 'Seu armazém está vazio', text: 'Adicione o que você tem em casa, como "frango, tomate, arroz".' });
+
+    document.getElementById('pantry-clear')?.addEventListener('click', async (event) => {
+      const confirmed = await confirmDialog({
+        title: 'Esvaziar o armazém?',
+        message: 'Todos os itens saem do armazém.',
+        confirmLabel: 'Esvaziar',
+        danger: true,
+      });
+      if (!confirmed) return;
+      await withBusy(event.currentTarget, async () => {
+        try {
+          data = await api.clearPantry();
+          if (isStaleNav(navId)) return;
+          draw();
+          toast('Armazém esvaziado.', 'success');
+        } catch (error) {
+          toast(messageFromError(error), 'error');
+        }
+      });
+    });
+
+    document.getElementById('pantry-search')?.addEventListener('click', () => {
+      lastSearch.pantry = true;
+      lastSearch.page = 1;
+      navigate('/recipes');
+    });
+  }
+
+  body.addEventListener('click', async (event) => {
+    const button = event.target.closest('[data-pantry-remove]');
+    if (!button) return;
+    button.disabled = true;
+    try {
+      data = await api.removePantryItem(button.dataset.pantryRemove);
+      if (isStaleNav(navId)) return;
+      draw();
+    } catch (error) {
+      button.disabled = false;
+      toast(messageFromError(error), 'error');
+    }
+  });
+
+  document.getElementById('pantry-form').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const names = [...new Set(input.value.split(',').map((part) => part.trim().toLowerCase().replace(/\s+/g, ' ')).filter(Boolean))];
+    if (!names.length) {
+      input.focus();
+      return;
+    }
+    const invalid = names.find((name) => name.length < 2 || name.length > 50 || !INGREDIENT_PATTERN.test(name));
+    if (invalid) {
+      toast(`"${invalid}" não parece um alimento: use só letras (ex.: pão de queijo).`, 'error');
+      return;
+    }
+    if (names.length > PANTRY_ADD_MAX) {
+      toast(`Adicione até ${PANTRY_ADD_MAX} itens por vez.`, 'error');
+      return;
+    }
+    const submit = event.submitter || event.currentTarget.querySelector('[type="submit"]');
+    await withBusy(submit, async () => {
+      try {
+        data = await api.addPantryItems(names);
+        if (isStaleNav(navId)) return;
+        input.value = '';
+        draw();
+        input.focus();
+      } catch (error) {
+        toast(messageFromError(error), 'error');
+      }
+    });
+  });
+
+  draw();
+}
 
 async function renderMealPrep(navId, plan) {
   const container = document.getElementById('profile-tab-content');
