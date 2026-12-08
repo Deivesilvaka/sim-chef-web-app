@@ -256,7 +256,7 @@ export const api = {
     request(`/moderation/recipes/${encodeURIComponent(recipeId)}/status`, { auth: true }),
 
   // --- Recipes ---
-  searchRecipes: ({ q, categories, ingredients, diets, seed, personalize, correct, page, limit } = {}) => {
+  searchRecipes: ({ q, categories, ingredients, diets, seed, personalize, correct, pantry, page, limit } = {}) => {
     const params = new URLSearchParams();
     if (q) params.set('q', q);
     if (categories?.length) params.set('categories', categories.join(','));
@@ -266,6 +266,8 @@ export const api = {
     if (personalize === false) params.set('personalize', 'false');
     // Buscar exatamente o que foi digitado, sem o corretor de digitação.
     if (correct === false) params.set('correct', 'false');
+    // Soma os itens do armazém aos ingredientes (só vale com login).
+    if (pantry) params.set('pantry', 'true');
     if (page) params.set('page', String(page));
     if (limit) params.set('limit', String(limit));
     const qs = params.toString();
@@ -478,6 +480,12 @@ export const api = {
   getFoodPreferences: () => request('/food-preferences', { auth: true }),
   updateFoodPreferences: (diets) =>
     request('/food-preferences', { method: 'PUT', body: { diets }, auth: true }),
+
+  // --- Armazém (gratuito): o que a pessoa tem em casa ---
+  getPantry: () => request('/pantry', { auth: true }),
+  addPantryItems: (names) => request('/pantry', { method: 'POST', auth: true, body: { names } }),
+  removePantryItem: (id) => request(`/pantry/${encodeURIComponent(id)}`, { method: 'DELETE', auth: true }),
+  clearPantry: () => request('/pantry', { method: 'DELETE', auth: true }),
 
   // --- Marmitas da semana (Premium) ---
   getHousehold: () => request('/meal-prep/household', { auth: true }),
