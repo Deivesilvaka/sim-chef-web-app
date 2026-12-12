@@ -552,8 +552,8 @@ export async function renderProductDetail(ctx, id, navId) {
     if (!canShop) {
       const trial = await ctx.availableTrial();
       const go = await confirmDialog({
-        title: 'Lista de compras é do Premium',
-        message: `Com o Premium, você monta uma lista no seu perfil com ingredientes e com os eletrodomésticos e utensílios que quer comprar.${trial ? ` Dá para testar ${trial.days} dias grátis, sem cadastrar cartão de crédito.` : ''}`,
+        title: 'Mandar produtos para a lista é do Premium',
+        message: `Com o Premium, os eletrodomésticos e utensílios das análises vão para a sua lista de compras com um toque. Na Minha lista, que é de todos os planos, você escreve os itens à mão.${trial ? ` Dá para testar ${trial.days} dias grátis do Premium, sem cadastrar cartão de crédito.` : ''}`,
         confirmLabel: 'Conhecer o Premium',
         cancelLabel: 'Agora não',
         iconName: 'star',
