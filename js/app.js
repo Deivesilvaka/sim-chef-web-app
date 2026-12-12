@@ -17,8 +17,11 @@ import {
 import { attachDragReorder, nextUid } from './sortable.js';
 import {
   bindSectionTools,
+  defaultAddFormHtml,
+  isDefaultSectionOpen,
   itemEditButtonHtml,
   openNewSectionDialog,
+  rememberDefaultSectionOpen,
   sectionActionsHtml,
   sectionAddFormHtml,
 } from './shopping-sections.js';
@@ -1949,8 +1952,8 @@ async function renderRecipeDetail(id, navId = currentNavId) {
     if (!canShop) {
       const trial = await availableTrial();
       const go = await confirmDialog({
-        title: 'Lista de compras é do Premium',
-        message: `Com o Premium, os ingredientes das receitas vão para uma lista no seu perfil, e você marca o que já comprou no mercado.${trial ? ` Dá para testar ${trial.days} dias grátis, sem cadastrar cartão de crédito.` : ''}`,
+        title: 'Mandar receitas para a lista é do Premium',
+        message: `Com o Premium, os ingredientes das receitas vão para a sua lista de compras com um toque, separados por receita. Na Minha lista, que é de todos os planos, você escreve os itens à mão.${trial ? ` Dá para testar ${trial.days} dias grátis do Premium, sem cadastrar cartão de crédito.` : ''}`,
         confirmLabel: 'Conhecer o Premium',
         cancelLabel: 'Agora não',
         iconName: 'star',
@@ -4964,36 +4967,6 @@ async function renderShoppingList(navId, plan) {
     if (!isStaleNav(navId)) renderShoppingList(navId, plan);
   };
 
-  if (!access.canUse && sharing?.role === 'MEMBER') {
-    container.innerHTML = `
-      <section class="section-card sharing-panel sharing-panel--member">
-        ${sectionHead('users', `Lista de ${escapeHtml(sharing.owner.firstName)}`, `O Premium de ${escapeHtml(sharing.owner.firstName)} terminou, então a lista compartilhada está pausada. Quando voltar, a lista volta junto.`)}
-        <button type="button" class="btn btn--ghost btn--sm" data-leave-list>${icon('logout', { size: 16 })}Sair desta lista</button>
-      </section>`;
-    bindSharingPanel(container, refresh);
-    return;
-  }
-
-  if (!access.canUse) {
-    container.innerHTML = `
-      <div class="basic-card">
-        <span class="plan-badge">${icon('star', { size: 14 })}Premium</span>
-        <h2>Lista de compras a partir das receitas</h2>
-        <p>Na página de qualquer receita, um toque manda os ingredientes para cá. No mercado, você vai marcando o que já pegou.</p>
-        <ul class="perk-list">
-          <li>${icon('check', { size: 18 })}Ingredientes separados por receita</li>
-          <li>${icon('check', { size: 18 })}Listas à mão, sem receita (feira, churrasco…)</li>
-          <li>${icon('check', { size: 18 })}Marque o que já comprou</li>
-          <li>${icon('check', { size: 18 })}Sem itens repetidos ao adicionar a mesma receita</li>
-          <li>${icon('check', { size: 18 })}Compartilhe com quem mora com você, mesmo sem Premium</li>
-        </ul>
-        ${await trialHintHtml()}
-        <a class="btn btn--primary basic-card__cta" href="#/profile">${icon('star', { size: 16 })}Conhecer o Premium</a>
-      </div>
-    `;
-    return;
-  }
-
   let list;
   try {
     list = await api.getShoppingList();
@@ -5004,10 +4977,22 @@ async function renderShoppingList(navId, plan) {
   }
   if (isStaleNav(navId)) return;
 
-  container.innerHTML = `${sharingPanelHtml(sharing)}<div id="shopping-content"></div>`;
+  // Lista de outra pessoa pausada (o Premium dela acabou): a pessoa usa a própria
+  // "Minha lista" e pode sair da compartilhada.
+  const pausedPanel = list.sharedPaused && sharing?.role === 'MEMBER'
+    ? `
+      <section class="section-card sharing-panel sharing-panel--member">
+        ${sectionHead('users', `Lista com ${escapeHtml(sharing.owner.firstName)}`, `A lista que você divide com ${escapeHtml(sharing.owner.firstName)} está pausada por enquanto. Nada se perdeu: os itens continuam guardados e voltam assim que ela for reativada. Enquanto isso, a sua Minha lista está aqui embaixo, pronta para usar.`)}
+        <button type="button" class="btn btn--ghost btn--sm" data-leave-list>${icon('logout', { size: 16 })}Sair desta lista</button>
+      </section>`
+    : '';
+  // Compartilhar é do Premium: no Básico o painel nem aparece.
+  container.innerHTML = `${pausedPanel || (list.premium ? sharingPanelHtml(sharing) : '')}<div id="shopping-content"></div>${list.premium ? '' : await shoppingUpsellHtml(list.lockedItems)}`;
+  if (isStaleNav(navId)) return;
   bindSharingPanel(container, refresh);
   const content = document.getElementById('shopping-content');
   const isMember = list.role === 'MEMBER';
+  const premium = Boolean(list.premium);
 
   const allItems = () => list.groups.flatMap((group) => group.items);
 
@@ -5020,74 +5005,94 @@ async function renderShoppingList(navId, plan) {
     summary.querySelector('progress').value = done;
     summary.querySelector('progress').max = Math.max(1, items.length);
     summary.classList.toggle('is-complete', items.length > 0 && done === items.length);
+    const count = document.querySelector('[data-default-count]');
+    const defaultGroup = list.groups.find((group) => group.default);
+    if (count && defaultGroup) count.textContent = defaultCountText(defaultGroup);
   }
 
+  /** "3 de 5" (comprados de total) ao lado do título, para ver com a lista fechada. */
+  function defaultCountText(group) {
+    if (!group.items.length) return 'vazia';
+    const done = group.items.filter((item) => item.checked).length;
+    return `${done} de ${group.items.length}`;
+  }
+
+  const itemsHtml = (group) => `
+    <ul class="shopping-items">
+      ${group.items
+        .map(
+          (item) => `
+            <li class="shopping-item ${item.checked ? 'is-checked' : ''}" data-item-row="${escapeHtml(item.id)}">
+              <label class="check shopping-item__check">
+                <input type="checkbox" data-item="${escapeHtml(item.id)}" ${item.checked ? 'checked' : ''} />
+                <span>${escapeHtml(item.description)}</span>
+              </label>
+              ${item.productId ? `<a class="icon-btn" href="#/produtos/${escapeHtml(item.productId)}" aria-label="Ver a análise de ${escapeHtml(item.description)}" title="Ver a análise">${icon('eye', { size: 16 })}</a>` : ''}
+              ${itemEditButtonHtml(item)}
+              <button type="button" class="icon-btn shopping-item__remove" data-remove-item="${escapeHtml(item.id)}" aria-label="Tirar ${escapeHtml(item.description)} da lista">${icon('x', { size: 16 })}</button>
+            </li>`,
+        )
+        .join('')}
+    </ul>`;
+
+  /** "Minha lista": sempre a primeira, abre e fecha pela setinha. Não tem como apagar. */
+  const defaultGroupHtml = (group) => `
+    <details class="section-card shopping-group shopping-group--default" data-default-group ${isDefaultSectionOpen() ? 'open' : ''}>
+      <summary class="shopping-group__summary">
+        <span class="shopping-group__title">${icon('cart', { size: 18 })}${escapeHtml(group.recipeTitle)}</span>
+        <span class="shopping-group__count" data-default-count>${escapeHtml(defaultCountText(group))}</span>
+        <span class="shopping-group__chevron" aria-hidden="true">${icon('chevronRight', { size: 18 })}</span>
+      </summary>
+      ${group.items.length ? itemsHtml(group) : '<p class="shopping-group__empty">Escreva abaixo o que precisa comprar. Um item por vez, ou cole uma lista com um item por linha.</p>'}
+      ${defaultAddFormHtml()}
+    </details>`;
+
+  const groupHtml = (group) => `
+    <section class="section-card shopping-group">
+      <div class="shopping-group__head">
+        <h3 class="shopping-group__title">${group.recipeId
+          ? `<a href="#/recipes/${escapeHtml(group.recipeId)}">${escapeHtml(group.recipeTitle)}</a>`
+          : group.products
+            ? `${icon('appliance', { size: 18 })}${escapeHtml(group.recipeTitle)}`
+            : `${icon('cart', { size: 18 })}${escapeHtml(group.recipeTitle)}`}</h3>
+        ${sectionActionsHtml(group)}
+      </div>
+      ${itemsHtml(group)}
+      ${sectionAddFormHtml(group)}
+    </section>`;
+
   function render() {
-    list.groups = list.groups.filter((group) => group.items.length > 0);
-    if (!list.groups.length) {
-      content.innerHTML = emptyStateHtml({
-        iconName: 'cart',
-        title: isMember ? 'A lista está vazia' : 'Sua lista de compras está vazia',
-        text: 'Crie uma lista à mão (feira, churrasco…) ou abra uma receita e toque em “Lista de compras” para trazer os ingredientes.',
-        action: `<div class="empty__actions">
-          <button type="button" class="btn btn--primary" data-new-section>${icon('plus', { size: 16 })}Nova lista</button>
-          <a class="btn btn--ghost" href="#/recipes">Ver receitas</a>
-        </div>`,
-      });
-      bindNewSection();
-      return;
-    }
+    // A "Minha lista" fica mesmo vazia; as outras somem quando ficam sem itens.
+    list.groups = list.groups.filter((group) => group.default || group.items.length > 0);
+    const total = allItems().length;
+    const actions = [
+      premium ? `<button type="button" class="btn btn--soft btn--sm" data-new-section>${icon('plus', { size: 16 })}Nova lista</button>` : '',
+      premium && !isMember && total ? `<button type="button" id="clear-shopping-btn" class="btn btn--danger-ghost btn--sm">${icon('trash', { size: 16 })}Apagar tudo</button>` : '',
+    ].join('');
     content.innerHTML = `
       <div class="shopping-summary section-card" id="shopping-summary">
         <div class="shopping-summary__text">
           <span><strong data-done></strong> itens comprados</span>
           <progress max="1" value="0" aria-label="Itens comprados"></progress>
         </div>
-        <div class="shopping-summary__actions">
-          <button type="button" class="btn btn--soft btn--sm" data-new-section>${icon('plus', { size: 16 })}Nova lista</button>
-          ${isMember ? '' : `<button type="button" id="clear-shopping-btn" class="btn btn--danger-ghost btn--sm">${icon('trash', { size: 16 })}Apagar tudo</button>`}
-        </div>
+        ${actions ? `<div class="shopping-summary__actions">${actions}</div>` : ''}
       </div>
       <div class="shopping-groups">
-        ${list.groups
-          .map(
-            (group) => `
-              <section class="section-card shopping-group">
-                <div class="shopping-group__head">
-                  <h3 class="shopping-group__title">${group.recipeId
-                    ? `<a href="#/recipes/${escapeHtml(group.recipeId)}">${escapeHtml(group.recipeTitle)}</a>`
-                    : group.products
-                      ? `${icon('appliance', { size: 18 })}${escapeHtml(group.recipeTitle)}`
-                      : `${icon('cart', { size: 18 })}${escapeHtml(group.recipeTitle)}`}</h3>
-                  ${sectionActionsHtml(group)}
-                </div>
-                <ul class="shopping-items">
-                  ${group.items
-                    .map(
-                      (item) => `
-                        <li class="shopping-item ${item.checked ? 'is-checked' : ''}" data-item-row="${escapeHtml(item.id)}">
-                          <label class="check shopping-item__check">
-                            <input type="checkbox" data-item="${escapeHtml(item.id)}" ${item.checked ? 'checked' : ''} />
-                            <span>${escapeHtml(item.description)}</span>
-                          </label>
-                          ${item.productId ? `<a class="icon-btn" href="#/produtos/${escapeHtml(item.productId)}" aria-label="Ver a análise de ${escapeHtml(item.description)}" title="Ver a análise">${icon('eye', { size: 16 })}</a>` : ''}
-                          ${itemEditButtonHtml(item)}
-                          <button type="button" class="icon-btn shopping-item__remove" data-remove-item="${escapeHtml(item.id)}" aria-label="Tirar ${escapeHtml(item.description)} da lista">${icon('x', { size: 16 })}</button>
-                        </li>`,
-                    )
-                    .join('')}
-                </ul>
-                ${sectionAddFormHtml(group)}
-              </section>`,
-          )
-          .join('')}
+        ${list.groups.map((group) => (group.default ? defaultGroupHtml(group) : groupHtml(group))).join('')}
       </div>
+      ${premium && list.groups.length === 1 && !total
+        ? `<p class="shopping-tip">${icon('lightbulb', { size: 16 })}<span>Abra uma receita e toque em “Lista de compras” para trazer os ingredientes, ou crie uma lista à mão (feira, churrasco…).</span></p>`
+        : ''}
     `;
     updateSummary();
     bindNewSection();
     bindSectionTools(content, {
       findItem: (id) => allItems().find((entry) => entry.id === id),
       reload,
+    });
+
+    content.querySelector('[data-default-group]')?.addEventListener('toggle', (event) => {
+      rememberDefaultSectionOpen(event.currentTarget.open);
     });
 
     content.querySelectorAll('[data-item]').forEach((input) =>
@@ -5130,16 +5135,18 @@ async function renderShoppingList(navId, plan) {
     document.getElementById('clear-shopping-btn')?.addEventListener('click', async () => {
       const count = allItems().length;
       const confirmed = await confirmDialog({
-        title: 'Apagar a lista de compras?',
-        message: `${count === 1 ? 'O item sai' : `Os ${count} itens saem`} da lista. Isso não pode ser desfeito.`,
-        confirmLabel: 'Apagar lista',
+        title: 'Apagar tudo da lista de compras?',
+        message: `${count === 1 ? 'O item sai' : `Os ${count} itens saem`} da lista, inclusive os da Minha lista (ela continua, vazia). Isso não pode ser desfeito.`,
+        confirmLabel: 'Apagar tudo',
         danger: true,
         iconName: 'cart',
       });
       if (!confirmed) return;
       try {
         await api.clearShoppingList();
-        list.groups = [];
+        list.groups.forEach((group) => {
+          group.items = [];
+        });
         toast('Lista de compras apagada.', 'success');
         render();
       } catch (error) {
@@ -5177,6 +5184,27 @@ async function renderShoppingList(navId, plan) {
   }
 
   render();
+}
+
+/** Plano Básico: o que o Premium acrescenta à lista de compras (abaixo da Minha lista). */
+async function shoppingUpsellHtml(lockedItems = 0) {
+  return `
+    <div class="basic-card shopping-upsell">
+      <span class="plan-badge">${icon('star', { size: 14 })}Premium</span>
+      <h2>Mais listas, direto das receitas</h2>
+      ${lockedItems
+        ? `<p class="shopping-upsell__locked">${icon('lock', { size: 16 })}<span>${lockedItems === 1 ? 'Tem 1 item guardado' : `Tem ${lockedItems} itens guardados`} nas suas outras listas. ${lockedItems === 1 ? 'Ele volta' : 'Eles voltam'} quando você tiver o Premium.</span></p>`
+        : ''}
+      <ul class="perk-list">
+        <li>${icon('check', { size: 18 })}Ingredientes das receitas com um toque, separados por receita</li>
+        <li>${icon('check', { size: 18 })}Quantas listas quiser (feira, churrasco…)</li>
+        <li>${icon('check', { size: 18 })}Sem itens repetidos ao adicionar a mesma receita</li>
+        <li>${icon('check', { size: 18 })}Compartilhe com quem mora com você, mesmo sem Premium</li>
+      </ul>
+      ${await trialHintHtml()}
+      <a class="btn btn--primary basic-card__cta" href="#/profile">${icon('star', { size: 16 })}Conhecer o Premium</a>
+    </div>
+  `;
 }
 
 async function renderProfile(navId = currentNavId, tab = 'account', sub = null) {

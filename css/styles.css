@@ -8269,6 +8269,107 @@ h1 .official-mark {
   min-width: 0;
 }
 
+/* "Minha lista": lista padrão, sempre a primeira, abre e fecha pela setinha */
+.shopping-group--default {
+  grid-column: 1 / -1;
+}
+
+.shopping-group__summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  margin: -6px -4px 0;
+  padding: 6px 4px;
+  border-radius: var(--radius-sm, 8px);
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+}
+
+.shopping-group__summary::-webkit-details-marker {
+  display: none;
+}
+
+.shopping-group__summary:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.shopping-group__summary .shopping-group__title {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  font-weight: 700;
+}
+
+.shopping-group__count {
+  flex: none;
+  font-size: 0.85rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.shopping-group__chevron {
+  display: inline-flex;
+  flex: none;
+  color: var(--muted);
+  transition: transform 0.15s ease;
+}
+
+.shopping-group--default[open] .shopping-group__chevron {
+  transform: rotate(90deg);
+}
+
+.shopping-group--default[open] .shopping-group__summary {
+  margin-bottom: 8px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shopping-group__chevron {
+    transition: none;
+  }
+}
+
+.shopping-group__empty {
+  margin: 0;
+  font-size: 0.92rem;
+  color: var(--text-2);
+}
+
+.shopping-tip {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 14px 0 0;
+  font-size: 0.92rem;
+  color: var(--text-2);
+}
+
+.shopping-tip .icon {
+  flex: none;
+  margin-top: 2px;
+  color: var(--accent);
+}
+
+.shopping-upsell {
+  margin-top: 18px;
+}
+
+.shopping-upsell__locked {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.shopping-upsell__locked .icon {
+  flex: none;
+  margin-top: 3px;
+}
+
 .empty__actions {
   display: flex;
   flex-wrap: wrap;

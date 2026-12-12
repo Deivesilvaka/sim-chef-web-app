@@ -121,6 +121,34 @@ export function sectionAddFormHtml(group) {
     </form>`;
 }
 
+/** Campo para pôr itens na "Minha lista" (lista padrão, de todos os planos). */
+export function defaultAddFormHtml() {
+  return `
+    <form class="shopping-add" data-default-add novalidate>
+      <input type="text" maxlength="${SECTION_LIMITS.ITEM}" autocomplete="off" placeholder="Adicionar item" aria-label="Adicionar item na Minha lista" />
+      <button type="submit" class="btn btn--soft btn--sm">${icon('plus', { size: 16 })}<span class="sr-only">Adicionar</span></button>
+    </form>`;
+}
+
+const DEFAULT_OPEN_KEY = 'simchef.shoppingDefaultOpen';
+
+/** "Minha lista" aberta ou fechada: lembra a escolha neste aparelho (começa aberta). */
+export function isDefaultSectionOpen() {
+  try {
+    return localStorage.getItem(DEFAULT_OPEN_KEY) !== '0';
+  } catch {
+    return true;
+  }
+}
+
+export function rememberDefaultSectionOpen(open) {
+  try {
+    localStorage.setItem(DEFAULT_OPEN_KEY, open ? '1' : '0');
+  } catch {
+    // Sem localStorage (modo privado antigo): só não lembra.
+  }
+}
+
 /** Botão de editar o texto do item (qualquer item, menos os eletrodomésticos). */
 export function itemEditButtonHtml(item) {
   if (item.productId) return '';
@@ -187,6 +215,25 @@ export function bindSectionTools(root, { findItem, reload }) {
           await reload();
           // Continua digitando o próximo item na mesma lista.
           document.querySelector(`[data-section-add="${CSS.escape(form.dataset.sectionAdd)}"] input`)?.focus();
+        } catch (error) {
+          toast(messageFromError(error), 'error');
+        }
+      });
+    }),
+  );
+
+  root.querySelectorAll('[data-default-add]').forEach((form) =>
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const input = form.querySelector('input');
+      const items = parseItems(input.value);
+      if (!items.length) return input.focus();
+      await withBusy(form.querySelector('button'), async () => {
+        try {
+          const result = await api.addShoppingDefaultItems(items);
+          if (!result.added) toast('Esse item já está na lista.', 'info');
+          await reload();
+          document.querySelector('[data-default-add] input')?.focus();
         } catch (error) {
           toast(messageFromError(error), 'error');
         }

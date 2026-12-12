@@ -330,6 +330,9 @@ export const api = {
   removeShoppingItem: (id) => request(`/shopping-list/items/${encodeURIComponent(id)}`, { method: 'DELETE', auth: true }),
   clearShoppingList: () => request('/shopping-list', { method: 'DELETE', auth: true }),
   // Listas feitas à mão (seções sem receita) e edição do texto dos itens.
+  /** "Minha lista": a lista padrão, de todos os planos. */
+  addShoppingDefaultItems: (items) =>
+    request('/shopping-list/default/items', { method: 'POST', body: { items }, auth: true }),
   addShoppingSectionItems: (name, items) =>
     request('/shopping-list/sections/items', { method: 'POST', body: { name, items }, auth: true }),
   renameShoppingSection: (name, newName) =>
