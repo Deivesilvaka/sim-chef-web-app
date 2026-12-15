@@ -89,8 +89,129 @@
         <path class="cake-pan-band" d="M37 84h86"/>
       </svg>
 
+      <!-- 4) Lavando as mãos -->
+      <svg class="splash__scene splash__scene--hands" width="190" height="140" viewBox="0 0 160 118" aria-hidden="true" focusable="false">
+        <rect class="wash-wall" x="26" y="4" width="10" height="18" rx="2"/>
+        <path class="wash-faucet" d="M34 8h42a8 8 0 0 1 8 8v8H74v-4a2 2 0 0 0-2-2H34z"/>
+        <path class="wash-water" d="M79 25v24"/>
+        <defs>
+          <g id="splash-hand">
+            <rect x="58" y="53" width="5" height="22" rx="2.5"/>
+            <rect x="63.5" y="48" width="5" height="26" rx="2.5"/>
+            <rect x="69" y="49" width="5" height="25" rx="2.5"/>
+            <rect x="74.5" y="54" width="4.5" height="21" rx="2.25"/>
+            <ellipse cx="55" cy="77" rx="3.4" ry="8.5" transform="rotate(-28 55 77)"/>
+            <path d="M58 68h21v15a8 8 0 0 1-8 8h-5a8 8 0 0 1-8-8z"/>
+          </g>
+        </defs>
+        <g class="wash-hand wash-hand--l">
+          <use class="hand-outline" href="#splash-hand"/>
+          <use class="hand-skin" href="#splash-hand"/>
+        </g>
+        <g class="wash-hand wash-hand--r">
+          <g transform="translate(160 0) scale(-1 1)">
+            <use class="hand-outline" href="#splash-hand"/>
+            <use class="hand-skin" href="#splash-hand"/>
+          </g>
+        </g>
+        <g class="wash-bubbles">
+          <circle cx="62" cy="54" r="3"/>
+          <circle cx="98" cy="52" r="2.5"/>
+          <circle cx="70" cy="44" r="2"/>
+          <circle cx="92" cy="42" r="3.5"/>
+          <circle cx="84" cy="58" r="2"/>
+        </g>
+        <g class="wash-drops">
+          <circle cx="74" cy="90" r="1.8"/>
+          <circle cx="86" cy="90" r="1.8"/>
+        </g>
+        <path class="wash-sink" d="M22 96h116a2 2 0 0 1 2 2.4C136 109 124 115 110 115H50c-14 0-26-6-30-16.6A2 2 0 0 1 22 96z"/>
+      </svg>
+
+      <!-- 5) Lavando a faca -->
+      <svg class="splash__scene splash__scene--knife" width="190" height="140" viewBox="0 0 160 118" aria-hidden="true" focusable="false">
+        <rect class="wash-wall" x="26" y="4" width="10" height="18" rx="2"/>
+        <path class="wash-faucet" d="M34 8h42a8 8 0 0 1 8 8v8H74v-4a2 2 0 0 0-2-2H34z"/>
+        <path class="wash-water wash-water--short" d="M79 25v29"/>
+        <g class="knife">
+          <path class="knife-blade" d="M52 54h70q10 0 16 6-28 10-86 10z"/>
+          <rect class="knife-handle" x="22" y="55" width="32" height="14" rx="5"/>
+          <circle class="knife-rivet" cx="31" cy="62" r="1.6"/>
+          <circle class="knife-rivet" cx="44" cy="62" r="1.6"/>
+        </g>
+        <g class="knife-sponge">
+          <rect class="knife-sponge-soft" x="70" y="43" width="24" height="7" rx="2"/>
+          <rect class="knife-sponge-scrub" x="70" y="49" width="24" height="5" rx="1.5"/>
+        </g>
+        <g class="wash-bubbles">
+          <circle cx="66" cy="46" r="2.5"/>
+          <circle cx="100" cy="44" r="3"/>
+          <circle cx="86" cy="36" r="2"/>
+          <circle cx="112" cy="50" r="2"/>
+          <circle cx="58" cy="50" r="1.8"/>
+        </g>
+        <g class="wash-drops">
+          <circle cx="76" cy="76" r="1.8"/>
+          <circle cx="98" cy="74" r="1.8"/>
+        </g>
+        <path class="wash-sink" d="M22 96h116a2 2 0 0 1 2 2.4C136 109 124 115 110 115H50c-14 0-26-6-30-16.6A2 2 0 0 1 22 96z"/>
+      </svg>
+
+      <!-- 6) Chama do fogão crescendo -->
+      <svg class="splash__scene splash__scene--flame" width="190" height="140" viewBox="0 0 160 118" aria-hidden="true" focusable="false">
+        <g class="stove-flames">
+          <path class="stove-flame" d="M62 80c-5 0-7-4-5-8 1.2-2.4 3.8-3.6 4.4-7.2 3 2.2 5.8 5.6 5.6 9.2-.2 3.6-2 6-5 6z"/>
+          <path class="stove-flame stove-flame--2" d="M71 80c-5 0-7-4-5-8 1.2-2.4 3.8-3.6 4.4-7.2 3 2.2 5.8 5.6 5.6 9.2-.2 3.6-2 6-5 6z"/>
+          <path class="stove-flame stove-flame--3" d="M80 80c-5 0-7-4-5-8 1.2-2.4 3.8-3.6 4.4-7.2 3 2.2 5.8 5.6 5.6 9.2-.2 3.6-2 6-5 6z"/>
+          <path class="stove-flame stove-flame--2" d="M89 80c-5 0-7-4-5-8 1.2-2.4 3.8-3.6 4.4-7.2 3 2.2 5.8 5.6 5.6 9.2-.2 3.6-2 6-5 6z"/>
+          <path class="stove-flame stove-flame--4" d="M98 80c-5 0-7-4-5-8 1.2-2.4 3.8-3.6 4.4-7.2 3 2.2 5.8 5.6 5.6 9.2-.2 3.6-2 6-5 6z"/>
+        </g>
+        <rect class="stove-burner" x="56" y="79" width="48" height="9" rx="2.5"/>
+        <rect class="stove-top" x="12" y="88" width="136" height="6" rx="3"/>
+        <rect class="stove-panel" x="18" y="94" width="124" height="21" rx="4"/>
+        <circle class="stove-knob-base" cx="48" cy="104.5" r="6"/>
+        <circle class="stove-knob-base" cx="112" cy="104.5" r="6"/>
+        <g class="stove-knob">
+          <circle class="stove-knob-base" cx="80" cy="104.5" r="6"/>
+          <path class="stove-knob-mark" d="M80 104.5v-4.5"/>
+        </g>
+      </svg>
+
       <span class="splash__name">Sim, Chef!</span>
       <span class="splash__dots" aria-hidden="true"><span></span><span></span><span></span></span>
+      <p class="splash__tips">
+        <span class="splash__tip-label">Dica</span>
+        <span class="splash__tip-group splash__tip-group--chef">
+          <span class="splash__tip">Leia a receita inteira antes de começar.</span>
+          <span class="splash__tip">Separe e meça os ingredientes antes de ligar o fogo.</span>
+          <span class="splash__tip">Prove enquanto cozinha e acerte o sal aos poucos.</span>
+        </span>
+        <span class="splash__tip-group splash__tip-group--pan">
+          <span class="splash__tip">Ao refogar, deixe a chama baixa: a cebola amolece e o alho não queima.</span>
+          <span class="splash__tip">Coloque o alho depois da cebola: ele doura rápido e amarga se queimar.</span>
+          <span class="splash__tip">Não lote a frigideira: com espaço, a comida doura em vez de soltar água.</span>
+        </span>
+        <span class="splash__tip-group splash__tip-group--cake">
+          <span class="splash__tip">Preaqueça o forno antes de colocar o bolo.</span>
+          <span class="splash__tip">Não abra o forno na primeira metade do tempo, senão o bolo pode murchar.</span>
+          <span class="splash__tip">Espete um palito no meio: se sair limpo, o bolo está pronto.</span>
+        </span>
+        <span class="splash__tip-group splash__tip-group--hands">
+          <span class="splash__tip">Lave as mãos com sabão por pelo menos 20 segundos antes de cozinhar.</span>
+          <span class="splash__tip">Mexeu em carne crua ou ovos? Lave as mãos de novo antes de seguir.</span>
+          <span class="splash__tip">Esfregue também entre os dedos, as unhas e as costas das mãos.</span>
+        </span>
+        <span class="splash__tip-group splash__tip-group--knife">
+          <span class="splash__tip">Lave a faca depois de cortar carne crua e antes de cortar a salada.</span>
+          <span class="splash__tip">Não deixe a faca escondida na pia cheia: lave, seque e guarde logo.</span>
+          <span class="splash__tip">Na hora de lavar, passe a esponja com o fio virado para longe da mão.</span>
+        </span>
+        <span class="splash__tip-group splash__tip-group--flame">
+          <span class="splash__tip">Acenda o fósforo ou o isqueiro antes de abrir o gás.</span>
+          <span class="splash__tip">Vire os cabos das panelas para dentro do fogão.</span>
+          <span class="splash__tip">Sentiu cheiro de gás? Não acenda nada: feche o registro e abra as janelas.</span>
+        </span>
+      </p>
       <span class="sr-only">Carregando…</span>
     </div>
 
