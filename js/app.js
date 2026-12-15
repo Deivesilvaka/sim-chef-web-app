@@ -4955,7 +4955,45 @@ async function renderShoppingInvite(token, navId) {
   );
 }
 
+/*
+ * Lista compartilhada sem precisar recarregar: busca a lista de novo a cada minuto, mas
+ * SÓ enquanto a pessoa está olhando para ela (aba de compras aberta e página visível).
+ * O timer nem existe fora disso: some ao trocar de aba do navegador, minimizar, bloquear
+ * a tela ou sair da tela de compras, e volta quando a lista aparece de novo (buscando na
+ * hora se já passou um minuto). Só redesenha se algo mudou e nunca no meio de uma
+ * digitação, de um diálogo aberto ou logo depois de uma ação da própria pessoa.
+ */
+const SHOPPING_POLL_MS = 60_000;
+const SHOPPING_POLL_QUIET_MS = 5_000;
+let shoppingPoll = null;
+
+function stopShoppingPoll() {
+  if (!shoppingPoll) return;
+  clearInterval(shoppingPoll.timer);
+  document.removeEventListener('visibilitychange', shoppingPoll.onVisibility);
+  window.removeEventListener('pagehide', shoppingPoll.onHide);
+  window.removeEventListener('pageshow', shoppingPoll.onVisibility);
+  shoppingPoll = null;
+}
+
+/** O que, se mudar, vale redesenhar (ignora ordem de chaves e campos de exibição). */
+function shoppingListSignature(list) {
+  return JSON.stringify([
+    Boolean(list.premium),
+    Boolean(list.sharedPaused),
+    list.role ?? null,
+    list.lockedItems ?? 0,
+    (list.groups || []).map((group) => [
+      group.recipeId ?? null,
+      group.recipeTitle ?? null,
+      Boolean(group.default),
+      group.items.map((item) => [item.id, item.description, Boolean(item.checked)]),
+    ]),
+  ]);
+}
+
 async function renderShoppingList(navId, plan) {
+  stopShoppingPoll();
   const container = document.getElementById('profile-tab-content');
   container.innerHTML = '<div class="skeleton skeleton-plan"></div>';
   // Nesta aba, sempre a situação atual (alguém pode ter tirado a pessoa da lista).
@@ -5184,6 +5222,85 @@ async function renderShoppingList(navId, plan) {
   }
 
   render();
+  startPolling();
+
+  function startPolling() {
+    let lastFetch = Date.now();
+    let lastLocalAction = 0;
+    let inFlight = false;
+    // Qualquer toque da pessoa na lista adia a próxima checagem (e invalida uma que já
+    // estava a caminho), para a resposta da rede não desfazer o que ela acabou de fazer.
+    const markLocal = () => {
+      lastLocalAction = Date.now();
+    };
+    ['click', 'change', 'submit', 'input'].forEach((type) => content.addEventListener(type, markLocal, true));
+
+    const busy = () =>
+      Date.now() - lastLocalAction < SHOPPING_POLL_QUIET_MS ||
+      Boolean(document.querySelector('dialog[open]')) ||
+      Boolean(container.contains(document.activeElement) && document.activeElement.matches('input:not([type="checkbox"]), textarea, select'));
+
+    // A lista está na frente da pessoa? (tela de compras aberta e página visível)
+    const onScreen = () => !isStaleNav(navId) && content.isConnected;
+    const viewing = () => onScreen() && document.visibilityState === 'visible';
+
+    async function tick() {
+      if (!onScreen()) {
+        stopShoppingPoll();
+        return;
+      }
+      if (!viewing()) {
+        pause();
+        return;
+      }
+      if (inFlight || busy()) return;
+      inFlight = true;
+      const startedAt = Date.now();
+      try {
+        const fresh = await api.getShoppingList();
+        lastFetch = Date.now();
+        if (!viewing() || lastLocalAction >= startedAt || busy()) return;
+        if (shoppingListSignature(fresh) === shoppingListSignature(list)) return;
+        // Mudou o papel/plano (saiu da lista, Premium acabou ou voltou): tela inteira de novo.
+        if (fresh.role !== list.role || Boolean(fresh.premium) !== premium || Boolean(fresh.sharedPaused) !== Boolean(list.sharedPaused)) {
+          stopShoppingPoll();
+          refresh();
+          return;
+        }
+        const scrollY = window.scrollY;
+        list = fresh;
+        render();
+        window.scrollTo(0, scrollY);
+      } catch {
+        // Sem rede ou API fora: tenta de novo no próximo minuto, sem incomodar a pessoa.
+      } finally {
+        inFlight = false;
+      }
+    }
+
+    function pause() {
+      clearInterval(shoppingPoll?.timer);
+      if (shoppingPoll) shoppingPoll.timer = null;
+    }
+
+    function resume() {
+      if (!shoppingPoll || shoppingPoll.timer) return;
+      shoppingPoll.timer = setInterval(tick, SHOPPING_POLL_MS);
+      // Ficou um minuto ou mais sem olhar: atualiza já, sem esperar o próximo ciclo.
+      if (Date.now() - lastFetch >= SHOPPING_POLL_MS) tick();
+    }
+
+    const onVisibility = () => {
+      if (!onScreen()) stopShoppingPoll();
+      else if (viewing()) resume();
+      else pause();
+    };
+    shoppingPoll = { timer: null, onVisibility, onHide: pause };
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('pagehide', pause);
+    window.addEventListener('pageshow', onVisibility);
+    if (viewing()) resume();
+  }
 }
 
 /** Plano Básico: o que o Premium acrescenta à lista de compras (abaixo da Minha lista). */

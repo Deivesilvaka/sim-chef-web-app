@@ -8450,7 +8450,7 @@ h1 .official-mark {
 }
 
 /* ---------- splash (enquanto o site carrega e confere o login) ---------- */
-/* Uma de três cenas, sorteada em js/boot.js (sem JS: o chapéu). */
+/* Uma de seis cenas e uma dica dela, sorteadas em js/boot.js (sem JS: o chapéu). */
 
 .splash {
   position: fixed;
@@ -8488,7 +8488,57 @@ html:has(.splash:not(.is-hidden)) body {
 html:not([data-splash]) .splash__scene--chef,
 html[data-splash='chef'] .splash__scene--chef,
 html[data-splash='pan'] .splash__scene--pan,
-html[data-splash='cake'] .splash__scene--cake {
+html[data-splash='cake'] .splash__scene--cake,
+html[data-splash='hands'] .splash__scene--hands,
+html[data-splash='knife'] .splash__scene--knife,
+html[data-splash='flame'] .splash__scene--flame {
+  display: block;
+}
+
+/* Legenda: só o grupo da cena sorteada e, dentro dele, a dica sorteada. */
+.splash__tips {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  max-width: min(320px, calc(100vw - 48px));
+  min-height: 4.2em;
+  margin: 6px 0 0;
+  text-align: center;
+  color: var(--muted);
+  font-size: 0.95rem;
+  line-height: 1.4;
+  opacity: 0;
+  animation: splash-tip-in 0.4s ease 0.25s forwards;
+}
+
+.splash__tip-label {
+  color: var(--primary);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.splash__tip-group,
+.splash__tip {
+  display: none;
+}
+
+html:not([data-splash]) .splash__tip-group--chef,
+html[data-splash='chef'] .splash__tip-group--chef,
+html[data-splash='pan'] .splash__tip-group--pan,
+html[data-splash='cake'] .splash__tip-group--cake,
+html[data-splash='hands'] .splash__tip-group--hands,
+html[data-splash='knife'] .splash__tip-group--knife,
+html[data-splash='flame'] .splash__tip-group--flame {
+  display: block;
+}
+
+html:not([data-splash-tip]) .splash__tip:first-child,
+html[data-splash-tip='0'] .splash__tip:nth-child(1),
+html[data-splash-tip='1'] .splash__tip:nth-child(2),
+html[data-splash-tip='2'] .splash__tip:nth-child(3) {
   display: block;
 }
 
@@ -8541,7 +8591,14 @@ html[data-splash='cake'] .splash__scene--cake {
 
 /* 2) frigideira */
 .splash__scene--pan *,
-.splash__scene--cake * {
+.splash__scene--cake *,
+.wash-bubbles circle,
+.wash-drops circle,
+.knife,
+.knife-sponge,
+.stove-flames,
+.stove-flame,
+.stove-knob {
   transform-box: fill-box;
 }
 
@@ -8679,6 +8736,183 @@ html[data-splash='cake'] .splash__scene--cake {
   animation-delay: 0.25s;
 }
 
+/* 4) e 5) pia: torneira, água, espuma e respingos */
+.wash-wall {
+  fill: #868e96;
+}
+
+.wash-faucet {
+  fill: #adb5bd;
+}
+
+.wash-water {
+  fill: none;
+  stroke: #4dabf7;
+  stroke-width: 4;
+  stroke-linecap: round;
+  stroke-dasharray: 7 4;
+  animation: wash-water 0.45s linear infinite;
+}
+
+.wash-sink {
+  fill: #ced4da;
+}
+
+.wash-bubbles circle {
+  fill: rgba(255, 255, 255, 0.85);
+  stroke: #74c0fc;
+  stroke-width: 1.2;
+  transform-origin: 50% 50%;
+  opacity: 0;
+  animation: wash-bubble 1.8s ease-out infinite;
+}
+
+.wash-bubbles circle:nth-child(2) {
+  animation-delay: 0.35s;
+}
+
+.wash-bubbles circle:nth-child(3) {
+  animation-delay: 0.7s;
+}
+
+.wash-bubbles circle:nth-child(4) {
+  animation-delay: 1.05s;
+}
+
+.wash-bubbles circle:nth-child(5) {
+  animation-delay: 1.4s;
+}
+
+.wash-drops circle {
+  fill: #4dabf7;
+  opacity: 0;
+  animation: wash-drop 0.9s ease-in infinite;
+}
+
+.wash-drops circle:nth-child(2) {
+  animation-delay: 0.45s;
+}
+
+/* 4) mãos (o amarelo neutro dos emojis) esfregando uma na outra. O contorno é a
+   mesma mão desenhada por baixo com traço grosso, para virar uma silhueta só. */
+.wash-hand {
+  animation: wash-rub-l 0.55s ease-in-out infinite alternate;
+}
+
+.hand-outline {
+  fill: #e8a317;
+  stroke: #e8a317;
+  stroke-width: 2.6;
+  stroke-linejoin: round;
+}
+
+.hand-skin {
+  fill: #ffc94d;
+}
+
+.wash-hand--r {
+  animation-name: wash-rub-r;
+}
+
+/* 5) faca indo e voltando debaixo da água, esponja no sentido contrário */
+.knife {
+  animation: knife-slide 1.6s ease-in-out infinite;
+}
+
+.knife-blade {
+  fill: #dee2e6;
+  stroke: #868e96;
+  stroke-width: 1.4;
+  stroke-linejoin: round;
+}
+
+.knife-handle {
+  fill: #8a5a36;
+}
+
+.knife-rivet {
+  fill: #ced4da;
+}
+
+.knife-sponge {
+  animation: knife-scrub 0.8s ease-in-out infinite alternate;
+}
+
+.knife-sponge-soft {
+  fill: #ffd43b;
+}
+
+.knife-sponge-scrub {
+  fill: #2f9e44;
+}
+
+/* 6) chama do fogão: o botão gira e o fogo cresce junto */
+.stove-flames {
+  transform-origin: 50% 100%;
+  animation: stove-grow 3.4s ease-out infinite;
+}
+
+.stove-flame {
+  fill: #339af0;
+  transform-origin: 50% 100%;
+  animation: pan-flame 0.45s ease-in-out infinite alternate;
+}
+
+.stove-flame--2 {
+  fill: #4dabf7;
+  animation-delay: 0.15s;
+}
+
+.stove-flame--3 {
+  fill: #1c7ed6;
+  animation-delay: 0.3s;
+}
+
+.stove-flame--4 {
+  animation-delay: 0.08s;
+}
+
+.stove-burner {
+  fill: #343a40;
+}
+
+.stove-top {
+  fill: #868e96;
+}
+
+.stove-panel {
+  fill: #dee2e6;
+  stroke: #adb5bd;
+  stroke-width: 1.2;
+}
+
+.stove-knob-base {
+  fill: #495057;
+}
+
+.stove-knob {
+  transform-origin: 50% 50%;
+  animation: stove-knob 3.4s ease-out infinite;
+}
+
+.stove-knob-mark {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+/* No escuro, os metais escuros ficam um tom mais claros para não sumirem. */
+:root[data-theme='dark'] .stove-burner {
+  fill: #5c636a;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .stove-burner {
+    fill: #5c636a;
+  }
+}
+
 @keyframes splash-breathe {
   0%,
   100% {
@@ -8788,6 +9022,117 @@ html[data-splash='cake'] .splash__scene--cake {
   }
 }
 
+@keyframes splash-tip-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes wash-water {
+  to {
+    stroke-dashoffset: -11;
+  }
+}
+
+@keyframes wash-bubble {
+  0% {
+    opacity: 0;
+    transform: translateY(6px) scale(0.5);
+  }
+  25% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-18px) scale(1.1);
+  }
+}
+
+@keyframes wash-drop {
+  0% {
+    opacity: 0;
+    transform: translateY(0);
+  }
+  20% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+}
+
+@keyframes wash-rub-l {
+  from {
+    transform: translate(-1px, 3px);
+  }
+  to {
+    transform: translate(1px, -3px);
+  }
+}
+
+@keyframes wash-rub-r {
+  from {
+    transform: translate(1px, -3px);
+  }
+  to {
+    transform: translate(-1px, 3px);
+  }
+}
+
+@keyframes knife-slide {
+  0%,
+  100% {
+    transform: translateX(-10px);
+  }
+  50% {
+    transform: translateX(8px);
+  }
+}
+
+@keyframes knife-scrub {
+  from {
+    transform: translateX(-14px);
+  }
+  to {
+    transform: translateX(16px);
+  }
+}
+
+@keyframes stove-grow {
+  0% {
+    transform: scale(0.6, 0.15);
+    opacity: 0.3;
+  }
+  15% {
+    opacity: 1;
+  }
+  70%,
+  92% {
+    transform: scale(1, 2.2);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1, 2.2);
+    opacity: 0;
+  }
+}
+
+@keyframes stove-knob {
+  0% {
+    transform: rotate(0deg);
+  }
+  70%,
+  100% {
+    transform: rotate(-120deg);
+  }
+}
+
 @keyframes splash-failsafe {
   to {
     opacity: 0;
@@ -8796,7 +9141,7 @@ html[data-splash='cake'] .splash__scene--cake {
   }
 }
 
-/* Movimento reduzido: as cenas ficam paradas (o bolo já crescido). */
+/* Movimento reduzido: as cenas ficam paradas (o bolo crescido, o fogo aceso). */
 @media (prefers-reduced-motion: reduce) {
   .splash {
     transition: none;
@@ -8809,8 +9154,35 @@ html[data-splash='cake'] .splash__scene--cake {
   .pan-flame,
   .pan-steam path,
   .cake-rise,
-  .cake-steam path {
+  .cake-steam path,
+  .splash__tips,
+  .wash-water,
+  .wash-bubbles circle,
+  .wash-drops circle,
+  .wash-hand,
+  .knife,
+  .knife-sponge,
+  .stove-flame,
+  .stove-flames,
+  .stove-knob {
     animation: none;
+  }
+
+  .splash__tips,
+  .wash-bubbles circle {
+    opacity: 1;
+  }
+
+  .wash-drops circle {
+    opacity: 0;
+  }
+
+  .stove-flames {
+    transform: scale(1, 2.2);
+  }
+
+  .stove-knob {
+    transform: rotate(-120deg);
   }
 
   .splash__dots span,
