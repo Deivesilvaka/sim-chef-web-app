@@ -8448,3 +8448,374 @@ h1 .official-mark {
   color: var(--muted);
   font-size: 0.85rem;
 }
+
+/* ---------- splash (enquanto o site carrega e confere o login) ---------- */
+/* Uma de três cenas, sorteada em js/boot.js (sem JS: o chapéu). */
+
+.splash {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  background: var(--bg);
+  color: var(--text);
+  transition:
+    opacity 0.28s ease,
+    visibility 0s linear 0.28s;
+  /* Rede de segurança: se o JS não rodar, some sozinha (nunca prende a página). */
+  animation: splash-failsafe 0.3s ease 12s forwards;
+}
+
+.splash.is-hidden {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+/* Enquanto a splash está na tela, a página por trás não rola. */
+html:has(.splash:not(.is-hidden)) body {
+  overflow: hidden;
+}
+
+.splash__scene {
+  display: none;
+}
+
+html:not([data-splash]) .splash__scene--chef,
+html[data-splash='chef'] .splash__scene--chef,
+html[data-splash='pan'] .splash__scene--pan,
+html[data-splash='cake'] .splash__scene--cake {
+  display: block;
+}
+
+.splash__scene--chef {
+  padding: 22px 0;
+}
+
+.splash__name {
+  font-family: var(--font-serif);
+  font-size: 1.6rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.splash__dots {
+  display: flex;
+  gap: 6px;
+  height: 8px;
+}
+
+.splash__dots span {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--primary);
+  opacity: 0.25;
+  animation: splash-dot 1.2s ease-in-out infinite;
+}
+
+.splash__dots span:nth-child(2) {
+  animation-delay: 0.15s;
+}
+
+.splash__dots span:nth-child(3) {
+  animation-delay: 0.3s;
+}
+
+/* 1) chapéu */
+.splash__mark {
+  display: grid;
+  place-items: center;
+  width: 96px;
+  height: 96px;
+  border-radius: 28px;
+  background: linear-gradient(135deg, #f76707, #d9480f);
+  color: #fff;
+  box-shadow: 0 14px 34px rgba(217, 72, 15, 0.32);
+  animation: splash-breathe 1.6s ease-in-out infinite;
+}
+
+/* 2) frigideira */
+.splash__scene--pan *,
+.splash__scene--cake * {
+  transform-box: fill-box;
+}
+
+.pan-toss {
+  transform-origin: 100% 50%;
+  animation: pan-toss 1.4s ease-in-out infinite;
+}
+
+.pan-body {
+  fill: #343a40;
+}
+
+.pan-rim {
+  fill: none;
+  stroke: #868e96;
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+
+.pan-handle {
+  fill: #8a5a36;
+}
+
+.pan-bit {
+  transform-origin: 50% 50%;
+  animation: pan-bit 1.4s ease-in-out infinite;
+}
+
+.pan-bit--1 {
+  fill: #2f9e44;
+}
+
+.pan-bit--2 {
+  fill: #f76707;
+  animation-delay: 0.12s;
+}
+
+.pan-bit--3 {
+  fill: #fab005;
+  animation-delay: 0.05s;
+}
+
+.pan-bit--4 {
+  fill: #e03131;
+  animation-delay: 0.18s;
+}
+
+.pan-bit--5 {
+  fill: #40c057;
+  animation-delay: 0.09s;
+}
+
+.pan-steam,
+.cake-steam {
+  stroke: var(--muted);
+}
+
+.pan-steam path,
+.cake-steam path {
+  opacity: 0;
+  animation: splash-steam 2.1s ease-out infinite;
+}
+
+.pan-steam path:nth-child(2) {
+  animation-delay: 0.7s;
+}
+
+.pan-steam path:nth-child(3) {
+  animation-delay: 1.4s;
+}
+
+.pan-flame {
+  fill: #f76707;
+  transform-origin: 50% 100%;
+  animation: pan-flame 0.5s ease-in-out infinite alternate;
+}
+
+.pan-flame--2 {
+  fill: #fab005;
+  animation-delay: 0.17s;
+}
+
+.pan-flame--3 {
+  animation-delay: 0.33s;
+}
+
+/* No escuro, a frigideira fica um tom mais clara para não sumir no fundo. */
+:root[data-theme='dark'] .pan-body {
+  fill: #4b5259;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .pan-body {
+    fill: #4b5259;
+  }
+}
+
+/* 3) bolo */
+.cake-rise {
+  transform-origin: 50% 100%;
+  animation: cake-rise 3.2s ease-out infinite;
+}
+
+.cake-body {
+  fill: #f2c46d;
+}
+
+.cake-crust {
+  fill: none;
+  stroke: #c47f2c;
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+
+.cake-crumb {
+  fill: #c47f2c;
+}
+
+.cake-pan {
+  fill: #d9480f;
+}
+
+.cake-pan-band {
+  fill: none;
+  stroke: #f76707;
+  stroke-width: 3;
+}
+
+.cake-steam path {
+  animation-duration: 3.2s;
+  animation-name: cake-steam;
+}
+
+.cake-steam path:nth-child(2) {
+  animation-delay: 0.25s;
+}
+
+@keyframes splash-breathe {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.06);
+  }
+}
+
+@keyframes splash-dot {
+  0%,
+  100% {
+    opacity: 0.25;
+    transform: translateY(0);
+  }
+  40% {
+    opacity: 1;
+    transform: translateY(-3px);
+  }
+}
+
+@keyframes pan-toss {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  30% {
+    transform: rotate(-7deg);
+  }
+  55% {
+    transform: rotate(3deg);
+  }
+}
+
+@keyframes pan-bit {
+  0%,
+  20%,
+  100% {
+    transform: translateY(0) rotate(0deg);
+  }
+  50% {
+    transform: translateY(-28px) rotate(160deg);
+  }
+  75% {
+    transform: translateY(0) rotate(320deg);
+  }
+}
+
+@keyframes pan-flame {
+  from {
+    transform: scaleY(0.82) scaleX(1.05);
+    opacity: 0.85;
+  }
+  to {
+    transform: scaleY(1.12) scaleX(0.94);
+    opacity: 1;
+  }
+}
+
+@keyframes splash-steam {
+  0% {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  30% {
+    opacity: 0.7;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-14px);
+  }
+}
+
+@keyframes cake-rise {
+  0% {
+    transform: scaleY(0.35) scaleX(0.96);
+    opacity: 1;
+  }
+  65% {
+    transform: scaleY(1.04) scaleX(1);
+  }
+  75%,
+  90% {
+    transform: scaleY(1) scaleX(1);
+    opacity: 1;
+  }
+  100% {
+    transform: scaleY(1) scaleX(1);
+    opacity: 0;
+  }
+}
+
+@keyframes cake-steam {
+  0%,
+  65% {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  78% {
+    opacity: 0.7;
+  }
+  95%,
+  100% {
+    opacity: 0;
+    transform: translateY(-12px);
+  }
+}
+
+@keyframes splash-failsafe {
+  to {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+  }
+}
+
+/* Movimento reduzido: as cenas ficam paradas (o bolo já crescido). */
+@media (prefers-reduced-motion: reduce) {
+  .splash {
+    transition: none;
+  }
+
+  .splash__mark,
+  .splash__dots span,
+  .pan-toss,
+  .pan-bit,
+  .pan-flame,
+  .pan-steam path,
+  .cake-rise,
+  .cake-steam path {
+    animation: none;
+  }
+
+  .splash__dots span,
+  .pan-steam path,
+  .cake-steam path {
+    opacity: 0.6;
+  }
+}

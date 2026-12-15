@@ -6799,12 +6799,29 @@ if (history.state && typeof history.state.d === 'number') {
   history.replaceState({ d: 0 }, '');
   navDepth = 0;
 }
-router();
-ensureCurrentUser()
+const firstRender = router();
+const sessionReady = ensureCurrentUser()
   .then(() => fetchPlan())
-  .then(() => {
-    if (currentUser) router();
+  .then(async () => {
+    if (currentUser) await router();
     else renderChrome();
     refreshTermsStatus();
   })
   .catch(() => {});
+
+// Splash: sai quando a primeira tela está pronta e, com login, também o perfil e o plano
+// (assim a página não aparece deslogada e depois troca; e um login vencido não tira a
+// splash antes da lista). Teto de tempo para não prender ninguém num servidor lento:
+// depois dele, a página segue carregando normalmente.
+const SPLASH_MAX_MS = 8000;
+function hideSplash() {
+  const splash = document.getElementById('splash');
+  if (!splash || splash.classList.contains('is-hidden')) return;
+  splash.classList.add('is-hidden');
+  splash.setAttribute('aria-hidden', 'true');
+  setTimeout(() => splash.remove(), 400);
+}
+Promise.race([
+  Promise.all([firstRender.catch(() => {}), isLoggedIn() ? sessionReady : null]),
+  new Promise((resolve) => setTimeout(resolve, SPLASH_MAX_MS)),
+]).then(hideSplash);
