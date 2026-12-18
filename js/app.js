@@ -6745,16 +6745,41 @@ async function renderPlanSection(plan, navId) {
  * Lê o token do link e o tira da barra de endereço (não fica no histórico do navegador).
  * Nada é registrado ao abrir a página: só com o clique. Antivírus e "safe links"
  * abrem todos os links do e-mail e não podem votar nem cancelar no lugar do usuário.
+ *
+ * O token fica guardado só na memória desta aba: com login, o boot desenha a tela de
+ * novo depois de carregar o perfil, e nessa hora o endereço já está sem o token (era
+ * isso que mandava um token vazio e dava "Link inválido" ao votar).
  */
-function takeEmailToken(query, path) {
-  const token = query.get('token') || '';
+const emailLinks = new Map();
+function takeEmailLink(query, path) {
+  if (query.get('token')) emailLinks.set(path, new URLSearchParams(query));
   history.replaceState(null, '', `#${path}`);
-  return token;
+  return emailLinks.get(path) || new URLSearchParams();
+}
+
+function takeEmailToken(query, path) {
+  return takeEmailLink(query, path).get('token') || '';
+}
+
+/** Página dos links do e-mail aberta sem o token (link cortado, copiado pela metade…). */
+function emailLinkMissingHtml() {
+  return `
+    <div class="message-card">
+      <div class="message-card__icon message-card__icon--danger">${icon('mail', { size: 32 })}</div>
+      <h1>Abra pelo link do e-mail</h1>
+      <p>Este endereço veio sem o código que identifica a sua mensagem. Toque de novo no botão dentro do e-mail da receita do dia.</p>
+      <div class="actions"><a class="btn btn--primary" href="#/recipes">Ver receitas</a></div>
+    </div>`;
 }
 
 function renderEmailFeedback(query) {
-  const token = takeEmailToken(query, '/daily-recipe/feedback');
-  const chosen = query.get('value') === 'DISLIKE' ? 'DISLIKE' : 'LIKE';
+  const link = takeEmailLink(query, '/daily-recipe/feedback');
+  const token = link.get('token') || '';
+  const chosen = link.get('value') === 'DISLIKE' ? 'DISLIKE' : 'LIKE';
+  if (!token) {
+    app.innerHTML = emailLinkMissingHtml();
+    return;
+  }
 
   app.innerHTML = `
     <div class="message-card">
@@ -6865,6 +6890,10 @@ async function renderSubscriptionReturn(navId) {
 
 function renderEmailUnsubscribe(query) {
   const token = takeEmailToken(query, '/daily-recipe/unsubscribe');
+  if (!token) {
+    app.innerHTML = emailLinkMissingHtml();
+    return;
+  }
 
   app.innerHTML = `
     <div class="message-card">
